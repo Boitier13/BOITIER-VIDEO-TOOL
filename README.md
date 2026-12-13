@@ -122,12 +122,13 @@ and more legible on top.
 
 **Subtitles that actually match on export**
 
-- **Preview and burn-in are now 1:1.** Previously libass silently scaled
-  SRTs up by ~2.5× on export (PlayRes 288 → output height) - no more
+- **SRT/VTT preview and burn-in are now 1:1.** Previously libass silently
+  scaled SRTs up by ~2.5× on export (PlayRes 288 → output height) - no more
   guess-the-size-and-re-export loop. The exporter emits a full ASS file
   with `PlayResX` / `PlayResY` matching the output resolution, so a 36-px
-  font in the Style dialog is 36 px in the exported video.
-- **Font picker** in the Style dialog - Arial, Helvetica, Liberation Sans,
+  font in the Style dialog is 36 px in the exported video. ASS/SSA instead
+  use the original script and its authored styling for burn-in.
+- **Font picker** in the SRT/VTT Style dialog - Arial, Helvetica, Liberation Sans,
   DejaVu Sans, Roboto, Open Sans, Noto Sans, Inter, Verdana, Tahoma,
   Trebuchet MS, Georgia, Times New Roman, Courier New, Liberation Mono,
   JetBrains Mono, Impact, Comic Sans MS. The list is filtered to what's
@@ -227,13 +228,16 @@ and more legible on top.
 
 - **SRT / VTT import** - drop onto the Subs tab. Double-click a row to make
   it the active burn-in track.
-- **Live preview** at the playhead, exactly matching what libass will burn
-  into the export (1:1 - same font, size, position, outline).
-- **Style dialog** - font family (filtered to installed fonts), font size,
-  text color, outline color, outline width, top / bottom position.
-- **Sync dialog** - nudge the track by ± N ms; offset is baked into the ASS
-  written to the temp dir on export so preview, sync dial, and burn-in
-  stay in lockstep.
+- **ASS / SSA import and burn-in** - the original script is passed to
+  libass for export, preserving its dialogue events and authored styling.
+  Cove's live preview and Sync/Style controls are unavailable for these
+  formats; pre-sync them in a subtitle editor.
+- **Live preview** for SRT / VTT at the playhead, exactly matching what
+  libass burns into the export (1:1 - same font, size, position, outline).
+- **Style dialog** for SRT / VTT - font family (filtered to installed fonts),
+  font size, text color, outline color, outline width, top / bottom position.
+- **Sync dialog** for SRT / VTT - nudge the track by ± N ms; offset is baked
+  into the generated ASS on export so preview and burn-in stay in lockstep.
 
 ### Updates
 
@@ -251,8 +255,8 @@ and more legible on top.
 - **Audio Track 1 + 2+ mix** - every added-audio clip is `atrim`'d to its own
   duration, `adelay`'d to its offset, `apad`'ed to the timeline length, then
   `amix`'d together. Optional "replace original audio" swap.
-- **Subtitle burn-in** via libass with a PlayRes-matched ASS file so font
-  sizes land exactly where the preview shows them.
+- **Subtitle burn-in** via libass: PlayRes-matched ASS generated for SRT/VTT;
+  original source scripts used for ASS/SSA.
 - **Live progress + ETA** from `ffmpeg -progress pipe:1` with EMA smoothing.
 - **Bundled ffmpeg** - no separate install required in the release builds.
 
@@ -459,10 +463,12 @@ past the last video, with the preview going black.
 Export is one ffmpeg invocation per job: each clip becomes an input, a
 `filter_complex` graph trims / crops / scales / speed-adjusts / concatenates
 them, and each audio track is placed with `atrim + adelay + apad` before
-being `amix`'d with the clip audio (or replacing it). Subtitles are
+being `amix`'d with the clip audio (or replacing it). SRT/VTT cues are
 re-materialized into a temp ASS file with `PlayResX/PlayResY` set to the
 output resolution so `Fontsize` is in output pixels and matches the editor's
-live preview. Progress is parsed from `ffmpeg -progress pipe:1`; ETA is
+live preview. Native ASS/SSA scripts are copied intact into the export temp
+directory; their stored sync offset is applied around the libass filter.
+Progress is parsed from `ffmpeg -progress pipe:1`; ETA is
 derived from elapsed time vs. completion percentage with an EMA smoother.
 
 ---

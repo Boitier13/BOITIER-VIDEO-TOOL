@@ -2422,6 +2422,55 @@ class ActiveSubtitleTests(_TempTree):
                     project_io.deserialize_project(self._doc(*flags))
 
 
+class NativeSubtitleUiTests(_WinCase):
+    """Native source scripts have no Cove cue-preview, sync or style path."""
+
+    def test_ass_ssa_controls_explain_limits_without_mutating_the_track(self) -> None:
+        w = self.win()
+        for suffix in (".ass", ".ssa"):
+            with self.subTest(suffix=suffix):
+                sub = SubtitleTrack(
+                    path=self.media(f"native{suffix}"), active=True,
+                    offset_ms=250, font_size=42, primary_color="#123456",
+                    cues=[(0.0, 1.0, "native caption")],
+                )
+                w._subs = [sub]
+                style_before = (
+                    sub.font_size, sub.primary_color, sub.outline_color,
+                    sub.outline, sub.position,
+                )
+                with unittest.mock.patch.object(
+                    w.video_view, "hide_subtitle",
+                ) as hide:
+                    w._refresh_subtitle_overlay()
+                    hide.assert_called_once_with()
+
+                with unittest.mock.patch.object(
+                    app_mod.QMessageBox, "information", return_value=None,
+                ) as info:
+                    w._on_sub_style_requested()
+                    self.assertEqual(
+                        info.call_args.args[1], "ASS/SSA style is embedded",
+                    )
+                    w._on_sub_sync_requested()
+                    self.assertEqual(
+                        info.call_args.args[1], "ASS/SSA sync is not available",
+                    )
+
+                w._apply_sub_style_preview({
+                    "font_size": 88, "primary_color": "#ABCDEF",
+                    "outline_color": "#FFFFFF", "outline": 7,
+                    "position": "top",
+                })
+                w._apply_sub_offset_preview(-500)
+                self.assertEqual(
+                    (sub.font_size, sub.primary_color, sub.outline_color,
+                     sub.outline, sub.position),
+                    style_before,
+                )
+                self.assertEqual(sub.offset_ms, 250)
+
+
 class MixGainPrecisionTests(_WinCase):
     """Group P5 - the mix gains must be representable by the control that
     receives them.

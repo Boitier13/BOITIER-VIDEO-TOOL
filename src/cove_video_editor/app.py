@@ -2499,9 +2499,12 @@ class MainWindow(QMainWindow):
         return asset
 
     def _import_sub(self, p: Path) -> None:
-        """Stash an SRT / VTT in the Subs list. The first imported subtitle
-        is auto-activated so the user doesn't have to click twice to try
-        burn-in on export."""
+        """Add a subtitle source to the Subs list and activate the first one.
+
+        SRT/VTT are parsed for live preview and Cove styling. ASS/SSA stay as
+        native source scripts for export, so they retain their embedded
+        styling while the in-app cue preview remains unavailable.
+        """
         existing = next((s for s in self._subs if s.path == p), None)
         if existing is not None:
             self._activate_sub(existing.id)
@@ -2514,7 +2517,12 @@ class MainWindow(QMainWindow):
         if sub.active:
             self.clip_bin.set_active_sub(sub.id)
             self._refresh_subtitle_overlay()
-        note = f" ({len(cues)} cues)" if cues else " (no cues parsed — live preview unavailable)"
+        if cues:
+            note = f" ({len(cues)} cues)"
+        elif p.suffix.lower() in {".ass", ".ssa"}:
+            note = " (source styling retained for export; live preview unavailable)"
+        else:
+            note = " (no cues parsed — live preview unavailable)"
         self.status.showMessage(f"Subtitle imported: {p.name}{note}", 5000)
 
     def _on_asset_activated(self, asset_id: str) -> None:
@@ -2568,7 +2576,11 @@ class MainWindow(QMainWindow):
         track's cues at the current playhead. Safe to call any time —
         no-op when no active sub exists."""
         active = next((s for s in self._subs if s.active), None)
-        if active is None or not active.cues:
+        if (
+            active is None
+            or active.path.suffix.lower() in {".ass", ".ssa"}
+            or not active.cues
+        ):
             self.video_view.hide_subtitle()
             return
         text = active.cue_at(self.timeline.playhead())
@@ -2592,6 +2604,14 @@ class MainWindow(QMainWindow):
                 self, "No active subtitle",
                 "Import a subtitle file and double-click it to mark it active "
                 "before editing its style.",
+            )
+            return
+        if active.path.suffix.lower() in {".ass", ".ssa"}:
+            QMessageBox.information(
+                self, "ASS/SSA style is embedded",
+                "Cove preserves the styling authored in this ASS/SSA file "
+                "for export. Edit its style in a subtitle editor; live "
+                "preview and Cove style controls are available for SRT/VTT.",
             )
             return
         # Snapshot the pre-dialog style so Cancel fully reverts the live
@@ -2630,10 +2650,10 @@ class MainWindow(QMainWindow):
 
     def _apply_sub_style_preview(self, vals: dict) -> None:
         """Called by SubtitleStyleDialog on every widget change. Writes
-        the in-progress style onto the active sub and repaints the
+        the in-progress SRT/VTT style onto the active sub and repaints the
         overlay so the user sees the result in real time."""
         active = next((s for s in self._subs if s.active), None)
-        if active is None:
+        if active is None or active.path.suffix.lower() in {".ass", ".ssa"}:
             return
         active.font_family = vals.get("font_family", active.font_family)
         active.font_size = int(vals.get("font_size", active.font_size))
@@ -2653,11 +2673,19 @@ class MainWindow(QMainWindow):
                 "Import a subtitle file and mark it active before syncing.",
             )
             return
+        if active.path.suffix.lower() in {".ass", ".ssa"}:
+            QMessageBox.information(
+                self, "ASS/SSA sync is not available",
+                "Cove's live sync requires parsed SRT/VTT cues. ASS/SSA "
+                "source files are passed through to export; pre-sync them "
+                "in a subtitle editor.",
+            )
+            return
         if not active.cues:
             QMessageBox.information(
                 self, "No cues parsed",
-                ".ass / .ssa formats aren't parsed for in-app sync. "
-                "Pre-sync them in a subtitle editor, then re-import.",
+                "Cove's live sync requires parsed SRT/VTT cues. Check the "
+                "subtitle file or sync it in a subtitle editor.",
             )
             return
         # Modeless: a second click raises the existing dialog instead of
@@ -2669,24 +2697,24 @@ class MainWindow(QMainWindow):
             existing.raise_()
             existing.activateWindow()
             return
-        saved_offset = active.offset_ms
-        dlg = SubtitleSyncDialog(active, self)
-        dlg.offsetPreview.connect(self._apply_sub_offset_preview)
+        sync_target = active
+        saved_offset = sync_target.offset_ms
+        dlg = SubtitleSyncDialog(sync_target, self)
+        dlg.offsetPreview.connect(
+            lambda offset_ms, target=sync_target:
+                self._apply_sub_offset_preview(offset_ms, target)
+        )
 
         def _on_closed(result: int) -> None:
             if result != QDialog.Accepted:
-                current = next((s for s in self._subs if s.active), None)
-                if current is not None:
-                    current.offset_ms = saved_offset
-                    self._refresh_subtitle_overlay()
-            else:
-                current = next((s for s in self._subs if s.active), None)
-                if current is not None:
-                    sign = "+" if current.offset_ms > 0 else ""
-                    self.status.showMessage(
-                        f"Subtitle sync offset: {sign}{current.offset_ms} ms",
-                        4000,
-                    )
+                sync_target.offset_ms = saved_offset
+                self._refresh_subtitle_overlay()
+            elif any(sub is sync_target for sub in self._subs):
+                sign = "+" if sync_target.offset_ms > 0 else ""
+                self.status.showMessage(
+                    f"Subtitle sync offset: {sign}{sync_target.offset_ms} ms",
+                    4000,
+                )
             self._sync_dialog = None
 
         dlg.finished.connect(_on_closed)
@@ -2699,9 +2727,14 @@ class MainWindow(QMainWindow):
         dlg.raise_()
         dlg.activateWindow()
 
-    def _apply_sub_offset_preview(self, offset_ms: int) -> None:
-        active = next((s for s in self._subs if s.active), None)
-        if active is None:
+    def _apply_sub_offset_preview(
+        self, offset_ms: int, target: SubtitleTrack | None = None,
+    ) -> None:
+        active = (
+            target if target is not None
+            else next((s for s in self._subs if s.active), None)
+        )
+        if active is None or active.path.suffix.lower() in {".ass", ".ssa"}:
             return
         active.offset_ms = int(offset_ms)
         self._refresh_subtitle_overlay()

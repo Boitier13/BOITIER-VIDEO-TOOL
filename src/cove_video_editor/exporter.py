@@ -3,6 +3,7 @@ from __future__ import annotations
 import collections
 import os
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -857,18 +858,30 @@ class ExportWorker(QObject):
     def _resolve_subtitle_path(self, sub: SubtitleTrack, tgt_w: int, tgt_h: int) -> Path:
         """Return the path ffmpeg's ``subtitles=`` filter should load.
 
-        We always materialize a temp ASS file with ``PlayResX/PlayResY``
-        matching the output resolution. That anchors libass's coordinate
-        system to the output video so ``Fontsize=N`` renders N pixels
-        tall — 1:1 with Cove's preview overlay. The previous path loaded
-        the raw SRT; libass then converted it to ASS using its default
-        PlayResY=288, which scaled any font up by ``out_h / 288`` and
-        produced burn-ins 2–3× larger than the preview.
+        SRT/VTT cues are materialized as a temp ASS file with
+        ``PlayResX/PlayResY`` matching the output resolution. That anchors
+        libass's coordinate system to the output video so ``Fontsize=N``
+        renders N pixels tall — 1:1 with Cove's preview overlay. Cue times
+        include the user's sync offset, keeping preview and burn-in aligned.
 
-        Cues are written with the user's sync offset already applied so
-        the live preview, sync dialog, and burn-in all stay in lockstep.
+        Native ASS/SSA scripts instead get copied intact into the export
+        temp directory; the filtergraph applies their stored offset to PTS
+        around the subtitles filter, preserving both source events/styles
+        and the output video timing.
         """
         assert self._tmp_dir is not None, "_resolve_subtitle_path called outside run()"
+        suffix = sub.path.suffix.lower()
+        if suffix in {".ass", ".ssa"}:
+            # ASS/SSA carry their own event records and styles. The in-app
+            # cue parser deliberately does not flatten them into the SRT/VTT
+            # model; copying the source preserves the authored script instead
+            # of rendering an empty generated ASS from `sub.cues == []`.
+            out = self._tmp_dir / f"{uuid.uuid4().hex}{suffix}"
+            shutil.copyfile(sub.path, out)
+            return out
+
+        # SRT/VTT are parsed to the editor's shared cue model so their live
+        # preview, user style, offset and export all use the same values.
         out = self._tmp_dir / f"{sub.id}.ass"
         out.write_text(_render_ass(sub, tgt_w, tgt_h), encoding="utf-8")
         return out
@@ -1172,19 +1185,38 @@ class ExportWorker(QObject):
                 a_out = "mix_a"
 
         # Burn-in subtitles last so they appear on the final frame
-        # regardless of what the video went through. We build a fresh ASS
-        # file with PlayResX/PlayResY matching the output, which means
-        # every Fontsize / Outline / MarginV value we bake in is in
-        # output pixels — the same sizing Cove's preview overlay uses.
-        # No `force_style` needed since the ASS already carries the
-        # resolved style block.
+        # regardless of what the video went through. SRT/VTT cues are
+        # rendered into a fresh ASS with output-matched PlayRes; native
+        # ASS/SSA scripts are copied intact so their dialogue events and
+        # authored styles are not replaced by an empty cue-based script.
         if job.subtitles is not None and not is_audio_only and v_out:
-            sub_source = self._resolve_subtitle_path(job.subtitles, tgt_w, tgt_h)
+            sub = job.subtitles
+            sub_source = self._resolve_subtitle_path(sub, tgt_w, tgt_h)
             sub_path = ff.escape_filter_arg(str(sub_source))
-            parts.append(
-                f"[{v_out}]subtitles='{sub_path}':"
-                f"original_size={tgt_w}x{tgt_h}[v_sub]"
-            )
+            native_ass = sub.path.suffix.lower() in {".ass", ".ssa"}
+            subtitle_input = v_out
+            if native_ass and sub.offset_ms:
+                # ASS/SSA cues are kept in their source file. Shift only the
+                # PTS presented to libass, then restore video PTS afterward:
+                # positive offsets delay captions; negative ones advance them.
+                shift_s = -sub.offset_ms / 1000.0
+                restore_s = sub.offset_ms / 1000.0
+                parts.append(
+                    f"[{v_out}]setpts=PTS{shift_s:+.3f}/TB[v_sub_shifted]"
+                )
+                subtitle_input = "v_sub_shifted"
+                parts.append(
+                    f"[{subtitle_input}]subtitles='{sub_path}':"
+                    f"original_size={tgt_w}x{tgt_h}[v_sub_burned]"
+                )
+                parts.append(
+                    f"[v_sub_burned]setpts=PTS{restore_s:+.3f}/TB[v_sub]"
+                )
+            else:
+                parts.append(
+                    f"[{subtitle_input}]subtitles='{sub_path}':"
+                    f"original_size={tgt_w}x{tgt_h}[v_sub]"
+                )
             v_out = "v_sub"
 
         return ";".join(parts), v_out or "", a_out
@@ -1450,7 +1482,7 @@ def _join_filter_labels(labels: list[str]) -> str:
 
 
 def _render_ass(sub: SubtitleTrack, out_w: int, out_h: int) -> str:
-    """Serialize a SubtitleTrack to a full ASS script with PlayRes matching
+    """Serialize SRT/VTT cues to a full ASS script with PlayRes matching
     the output video. Applies the sync offset and bakes in Fontname,
     Fontsize (output pixels), PrimaryColour, OutlineColour, Outline,
     Alignment, and a bottom/top MarginV sized to 6% of the video height
