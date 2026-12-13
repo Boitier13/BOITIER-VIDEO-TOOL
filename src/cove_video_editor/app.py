@@ -24,7 +24,6 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QBrush,
     QColor,
-    QDesktopServices,
     QDragEnterEvent,
     QDropEvent,
     QFont,
@@ -70,7 +69,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QProgressBar,
-    QProgressDialog,
     QPushButton,
     QScrollBar,
     QSizeGrip,
@@ -89,9 +87,7 @@ from . import __version__
 from . import ffmpeg_utils as ff
 from . import project_io
 from . import theme
-from . import updater
 from .system_open import open_local as _open_local
-from .system_open import open_url as _open_url
 from .titlebar import TitleBar, FramelessResizer
 from .clip import (
     DEFAULT_IMAGE_DURATION,
@@ -1230,21 +1226,6 @@ class MainWindow(QMainWindow):
         self._check_ffmpeg()
         self._start_encoder_probe()
         self.setAcceptDrops(True)
-        # Update checker plumbing — populated on demand.
-        self._closing_down = False
-        self._update_thread: QThread | None = None
-        self._update_worker = None
-        self._update_download_thread: QThread | None = None
-        self._update_download_worker = None
-        self._update_download_cancel_check = None
-        self._update_progress: QProgressDialog | None = None
-        self._update_prompt_shown = False
-        # Kick off the first check a moment after the UI comes up so the
-        # user doesn't notice any startup hitch.
-        self._update_timer = QTimer(self)
-        self._update_timer.setSingleShot(True)
-        self._update_timer.timeout.connect(self._check_for_updates_in_background)
-        self._update_timer.start(4000)
 
     # --- frameless window helpers -------------------------------------
 
@@ -2499,9 +2480,12 @@ class MainWindow(QMainWindow):
         return asset
 
     def _import_sub(self, p: Path) -> None:
-        """Stash an SRT / VTT in the Subs list. The first imported subtitle
-        is auto-activated so the user doesn't have to click twice to try
-        burn-in on export."""
+        """Add a subtitle source to the Subs list and activate the first one.
+
+        SRT/VTT are parsed for live preview and Cove styling. ASS/SSA stay as
+        native source scripts for export, so they retain their embedded
+        styling while the in-app cue preview remains unavailable.
+        """
         existing = next((s for s in self._subs if s.path == p), None)
         if existing is not None:
             self._activate_sub(existing.id)
@@ -2514,7 +2498,12 @@ class MainWindow(QMainWindow):
         if sub.active:
             self.clip_bin.set_active_sub(sub.id)
             self._refresh_subtitle_overlay()
-        note = f" ({len(cues)} cues)" if cues else " (no cues parsed — live preview unavailable)"
+        if cues:
+            note = f" ({len(cues)} cues)"
+        elif p.suffix.lower() in {".ass", ".ssa"}:
+            note = " (source styling retained for export; live preview unavailable)"
+        else:
+            note = " (no cues parsed — live preview unavailable)"
         self.status.showMessage(f"Subtitle imported: {p.name}{note}", 5000)
 
     def _on_asset_activated(self, asset_id: str) -> None:
@@ -2568,7 +2557,11 @@ class MainWindow(QMainWindow):
         track's cues at the current playhead. Safe to call any time —
         no-op when no active sub exists."""
         active = next((s for s in self._subs if s.active), None)
-        if active is None or not active.cues:
+        if (
+            active is None
+            or active.path.suffix.lower() in {".ass", ".ssa"}
+            or not active.cues
+        ):
             self.video_view.hide_subtitle()
             return
         text = active.cue_at(self.timeline.playhead())
@@ -2592,6 +2585,14 @@ class MainWindow(QMainWindow):
                 self, "No active subtitle",
                 "Import a subtitle file and double-click it to mark it active "
                 "before editing its style.",
+            )
+            return
+        if active.path.suffix.lower() in {".ass", ".ssa"}:
+            QMessageBox.information(
+                self, "ASS/SSA style is embedded",
+                "Cove preserves the styling authored in this ASS/SSA file "
+                "for export. Edit its style in a subtitle editor; live "
+                "preview and Cove style controls are available for SRT/VTT.",
             )
             return
         # Snapshot the pre-dialog style so Cancel fully reverts the live
@@ -2630,10 +2631,10 @@ class MainWindow(QMainWindow):
 
     def _apply_sub_style_preview(self, vals: dict) -> None:
         """Called by SubtitleStyleDialog on every widget change. Writes
-        the in-progress style onto the active sub and repaints the
+        the in-progress SRT/VTT style onto the active sub and repaints the
         overlay so the user sees the result in real time."""
         active = next((s for s in self._subs if s.active), None)
-        if active is None:
+        if active is None or active.path.suffix.lower() in {".ass", ".ssa"}:
             return
         active.font_family = vals.get("font_family", active.font_family)
         active.font_size = int(vals.get("font_size", active.font_size))
@@ -2653,11 +2654,19 @@ class MainWindow(QMainWindow):
                 "Import a subtitle file and mark it active before syncing.",
             )
             return
+        if active.path.suffix.lower() in {".ass", ".ssa"}:
+            QMessageBox.information(
+                self, "ASS/SSA sync is not available",
+                "Cove's live sync requires parsed SRT/VTT cues. ASS/SSA "
+                "source files are passed through to export; pre-sync them "
+                "in a subtitle editor.",
+            )
+            return
         if not active.cues:
             QMessageBox.information(
                 self, "No cues parsed",
-                ".ass / .ssa formats aren't parsed for in-app sync. "
-                "Pre-sync them in a subtitle editor, then re-import.",
+                "Cove's live sync requires parsed SRT/VTT cues. Check the "
+                "subtitle file or sync it in a subtitle editor.",
             )
             return
         # Modeless: a second click raises the existing dialog instead of
@@ -2669,24 +2678,24 @@ class MainWindow(QMainWindow):
             existing.raise_()
             existing.activateWindow()
             return
-        saved_offset = active.offset_ms
-        dlg = SubtitleSyncDialog(active, self)
-        dlg.offsetPreview.connect(self._apply_sub_offset_preview)
+        sync_target = active
+        saved_offset = sync_target.offset_ms
+        dlg = SubtitleSyncDialog(sync_target, self)
+        dlg.offsetPreview.connect(
+            lambda offset_ms, target=sync_target:
+                self._apply_sub_offset_preview(offset_ms, target)
+        )
 
         def _on_closed(result: int) -> None:
             if result != QDialog.Accepted:
-                current = next((s for s in self._subs if s.active), None)
-                if current is not None:
-                    current.offset_ms = saved_offset
-                    self._refresh_subtitle_overlay()
-            else:
-                current = next((s for s in self._subs if s.active), None)
-                if current is not None:
-                    sign = "+" if current.offset_ms > 0 else ""
-                    self.status.showMessage(
-                        f"Subtitle sync offset: {sign}{current.offset_ms} ms",
-                        4000,
-                    )
+                sync_target.offset_ms = saved_offset
+                self._refresh_subtitle_overlay()
+            elif any(sub is sync_target for sub in self._subs):
+                sign = "+" if sync_target.offset_ms > 0 else ""
+                self.status.showMessage(
+                    f"Subtitle sync offset: {sign}{sync_target.offset_ms} ms",
+                    4000,
+                )
             self._sync_dialog = None
 
         dlg.finished.connect(_on_closed)
@@ -2699,9 +2708,14 @@ class MainWindow(QMainWindow):
         dlg.raise_()
         dlg.activateWindow()
 
-    def _apply_sub_offset_preview(self, offset_ms: int) -> None:
-        active = next((s for s in self._subs if s.active), None)
-        if active is None:
+    def _apply_sub_offset_preview(
+        self, offset_ms: int, target: SubtitleTrack | None = None,
+    ) -> None:
+        active = (
+            target if target is not None
+            else next((s for s in self._subs if s.active), None)
+        )
+        if active is None or active.path.suffix.lower() in {".ass", ".ssa"}:
             return
         active.offset_ms = int(offset_ms)
         self._refresh_subtitle_overlay()
@@ -4976,29 +4990,6 @@ class MainWindow(QMainWindow):
         return False
 
     def closeEvent(self, event) -> None:  # noqa: ANN001
-        self._closing_down = True
-        self._update_timer.stop()
-        for worker in (self._update_worker, self._update_download_worker):
-            if worker is not None:
-                worker.cancel()
-        # Update workers poll cancel every ~25 ms, independently of daemon I/O.
-        # Drain/atexit joins are upper bounds. Logical deadlines do not cancel
-        # syscalls, but abandoned daemons hold no Qt objects and cannot publish.
-        # Keep any live Qt pair owned until stopped; never terminate it.
-        for thread, worker in (
-            (self._update_thread, self._update_worker),
-            (self._update_download_thread, self._update_download_worker),
-        ):
-            if thread is not None:
-                _join_or_survive(thread, worker)
-        self._update_thread = self._update_worker = None
-        self._update_download_thread = self._update_download_worker = None
-        if self._update_progress is not None:
-            # close() emits canceled and nests a dialog close here, which can
-            # prevent lastWindowClosed from quitting. Workers are cancelled above.
-            self._update_progress.hide()
-            self._update_progress.deleteLater()
-            self._update_progress = None
         for d in (self._thumb_workers, self._wave_workers, self._added_wave_workers):
             for worker in list(d.values()):
                 try:
@@ -5099,142 +5090,6 @@ class MainWindow(QMainWindow):
                 f"If you are running from source, install ffmpeg with your package "
                 f"manager or drop the binaries next to the app.",
             )
-
-    # --- auto updater ---------------------------------------------------
-
-    def _check_for_updates_in_background(self) -> None:
-        """Fire-and-forget GitHub releases poll. Silent on success/failure
-        unless a newer version shows up — then `_on_update_available` fires."""
-        if self._closing_down or self._update_thread is not None:
-            return
-        thread, worker = updater.start_check(__version__)
-        worker.updateAvailable.connect(self._on_update_available, Qt.QueuedConnection)
-        thread.finished.connect(self._on_update_check_done, Qt.QueuedConnection)
-        self._update_thread = thread
-        self._update_worker = worker
-        thread.start()
-
-    def _on_update_check_done(self) -> None:
-        self._update_thread = None
-        self._update_worker = None
-
-    def _on_update_available(self, info) -> None:
-        if self._closing_down or self._update_prompt_shown:
-            return
-        self._update_prompt_shown = True
-        self._prompt_update(info)
-
-    def _prompt_update(self, info) -> None:
-        if self._closing_down:
-            return
-        kind = updater.bundle_kind()
-        can_auto_install = kind == "appimage" and bool(info.asset_url)
-
-        msg = QMessageBox(self)
-        msg.setIcon(QMessageBox.Information)
-        msg.setWindowTitle("Cove Video Editor — update available")
-        msg.setText(
-            f"Cove Video Editor v{info.latest_version} is available.\n"
-            f"You're running v{__version__}.",
-        )
-        if can_auto_install:
-            msg.setInformativeText(
-                f"{info.asset_name} ({info.asset_size // (1024 * 1024)} MB). "
-                "The app will restart after the update.",
-            )
-            install_btn = msg.addButton("Update now", QMessageBox.AcceptRole)
-            open_btn = msg.addButton("View release", QMessageBox.HelpRole)
-            msg.addButton("Later", QMessageBox.RejectRole)
-        else:
-            msg.setInformativeText(
-                "Open the release page to download the latest installer.",
-            )
-            install_btn = None
-            open_btn = msg.addButton("View release", QMessageBox.AcceptRole)
-            msg.addButton("Later", QMessageBox.RejectRole)
-        msg.exec()
-        if self._closing_down:
-            return
-        clicked = msg.clickedButton()
-        if install_btn is not None and clicked is install_btn:
-            self._install_update(info)
-        elif open_btn is not None and clicked is open_btn:
-            _open_url(info.release_url)
-
-    def _install_update(self, info) -> None:
-        if self._closing_down:
-            return
-        if not info.asset_url:
-            _open_url(info.release_url)
-            return
-        from .portable import is_portable, portable_data_dir
-        if is_portable():
-            cache = Path(portable_data_dir("cove-video-editor")) / "cache"
-        else:
-            cache = Path(os.path.expanduser("~/.cache/cove-video-editor"))
-        cache.mkdir(parents=True, exist_ok=True)
-        dest = cache / info.asset_name
-
-        self._update_progress = QProgressDialog(
-            f"Downloading {info.asset_name}…", "Cancel", 0, 100, self,
-        )
-        self._update_progress.setWindowTitle("Updating Cove Video Editor")
-        self._update_progress.setAutoClose(False)
-        self._update_progress.setAutoReset(False)
-        self._update_progress.setMinimumDuration(0)
-        self._update_progress.setValue(0)
-
-        thread, worker = updater.start_download(info.asset_url, dest)
-        self._update_progress.canceled.connect(worker.cancel, Qt.DirectConnection)
-        # Keep this plain Event reader after thread-done clears the worker field.
-        self._update_download_cancel_check = worker.is_cancelled
-        worker.progress.connect(self._update_progress.setValue, Qt.QueuedConnection)
-        worker.finished.connect(self._on_update_downloaded, Qt.QueuedConnection)
-        worker.failed.connect(self._on_update_download_failed, Qt.QueuedConnection)
-        thread.finished.connect(self._on_update_download_thread_done, Qt.QueuedConnection)
-        self._update_download_thread = thread
-        self._update_download_worker = worker
-        thread.start()
-
-    def _on_update_downloaded(self, path: str) -> None:
-        if self._closing_down:
-            return
-        cancel_check = self._update_download_cancel_check
-        if cancel_check is not None and cancel_check():
-            # This GUI-thread commit point also catches cancellation after the
-            # worker's final check, before its queued completion is delivered.
-            try:
-                Path(path).unlink(missing_ok=True)
-            except OSError:
-                pass
-            return
-        self._update_progress.close()
-        try:
-            new_path = updater.swap_in_appimage(Path(path))
-        except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(
-                self, "Update failed",
-                f"Couldn't swap in the new AppImage:\n{exc}",
-            )
-            return
-        updater.relaunch(new_path)
-        QApplication.instance().quit()
-
-    def _on_update_download_failed(self, msg: str) -> None:
-        if self._closing_down:
-            return
-        self._update_progress.close()
-        if msg == updater.DOWNLOAD_CANCELLED_MESSAGE:
-            return
-        QMessageBox.warning(
-            self, "Update failed",
-            f"The download didn't complete:\n{msg}",
-        )
-
-    def _on_update_download_thread_done(self) -> None:
-        self._update_download_thread = None
-        self._update_download_worker = None
-
 
 def _fmt(seconds: float) -> str:
     seconds = max(0.0, seconds)

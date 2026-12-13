@@ -102,14 +102,15 @@ IMAGE_ASSET_DURATION_CAP = 600.0
 
 @dataclass(slots=True)
 class SubtitleTrack:
-    """Burn-in subtitle entry — a user-supplied SRT/VTT file plus the style
-    applied when the exporter invokes ffmpeg's ``subtitles=`` filter.
+    """Burn-in subtitle source and its Cove styling/sync settings.
 
-    Styling maps 1:1 to libass ``force_style``. ``position="bottom"`` uses
-    the libass default alignment (2); ``"top"`` uses alignment 8.
+    SRT/VTT cues are parsed into ``cues`` and rendered with this style in
+    both the live preview and export. ASS/SSA remain native source scripts
+    for export, preserving their authored events and styles; Cove does not
+    parse them for preview or in-app style editing.
 
-    ``cues`` is populated on import by ``parse_sub_cues`` and drives the
-    live overlay on the preview view — the same data libass sees on export.
+    For cue-rendered exports, ``position="bottom"`` uses libass alignment
+    2 and ``"top"`` uses alignment 8.
     """
 
     path: Path
@@ -165,9 +166,10 @@ _SUB_TAG_RE = _re.compile(r"<[^>]+>|\{[^}]+\}")
 def parse_sub_cues(path: Path) -> list[tuple[float, float, str]]:
     """Best-effort SRT/VTT cue parser. Returns a list of
     ``(start_seconds, end_seconds, text)``. Unknown formats / read errors
-    produce an empty list so the rest of the app keeps working (ffmpeg
-    still handles .ass / .ssa on export even when the live preview is
-    empty)."""
+    produce an empty list; ASS/SSA are deliberately kept as native source
+    files by the exporter and are never parsed for an in-app cue preview."""
+    if path.suffix.lower() in {".ass", ".ssa"}:
+        return []
     try:
         raw = path.read_text(encoding="utf-8", errors="replace")
     except OSError:

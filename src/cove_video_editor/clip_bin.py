@@ -309,10 +309,11 @@ class ClipBin(QWidget):
             lst.deleteRequested.connect(self.assetDeleteRequested)
             lst.filesDropped.connect(self.filesDropped)
             lst.browseRequested.connect(lambda k=kind: self.browseRequested.emit(k))
-        # Subs tab: a list of uploaded .srt/.vtt files with a small style
-        # button up top. The AssetList for subs emits `deleteRequested` via
-        # a dedicated signal so app.py can distinguish sub deletions from
-        # media asset deletions.
+        # Subs tab: a list of subtitle sources with Sync / Style controls.
+        # Those controls act on parsed SRT/VTT cues; ASS/SSA keep their
+        # authored source styling for export. The AssetList emits
+        # `deleteRequested` via a dedicated signal so app.py can distinguish
+        # subtitle deletions from media-asset deletions.
         self.subs_list = AssetList()
         self.subs_list.itemDoubleClicked.connect(self._on_sub_activated)
         self.subs_list.deleteRequested.connect(self.subDeleteRequested)
@@ -343,18 +344,24 @@ class ClipBin(QWidget):
         strip = QHBoxLayout()
         strip.setContentsMargins(6, 4, 6, 4)
         hint = QLabel(
-            "Drop an SRT/VTT — double-click to set active for burn-in."
+            "SRT/VTT: preview, Cove sync + style. ASS/SSA: source styling "
+            "on export; no live preview or Cove Sync/Style controls."
         )
         hint.setStyleSheet(f"color:{theme.TEXT_3}; font-size:11px;")
         hint.setWordWrap(True)
         strip.addWidget(hint, stretch=1)
         self.sync_btn = QPushButton("Sync…")
         self.sync_btn.setToolTip(
-            "Nudge the active subtitle, or auto-sync it to the first clip's audio."
+            "Available for SRT/VTT cues. ASS/SSA scripts must be synced in a "
+            "subtitle editor; their original source is used for export."
         )
         self.sync_btn.clicked.connect(self.subSyncRequested)
         strip.addWidget(self.sync_btn)
         self.style_btn = QPushButton("Style…")
+        self.style_btn.setToolTip(
+            "Cove preview and style controls are available for SRT/VTT; "
+            "ASS/SSA keep their embedded source styling."
+        )
         self.style_btn.clicked.connect(self.subStyleRequested)
         strip.addWidget(self.style_btn)
         lay.addLayout(strip)

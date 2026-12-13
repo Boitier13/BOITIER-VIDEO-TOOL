@@ -21,24 +21,15 @@ artifacts via GitHub Actions.
 
 ## What's new in v2.5.0
 
-- **Local MCP server (optional)** - `cove-video-editor-mcp` lets an AI agent
-  create projects, import media, build the timeline, set added audio, the
-  audio mix, subtitles and per-clip crop, save immutable `.coveproj`
-  revisions and run exports with progress and cancellation. Access is limited
-  to the media, project and output folders you pass on the command line.
-  Existing projects are imported as new copies; originals are never modified.
-  Source installs only (`pip install '.[mcp]'`); see [docs/MCP.md](docs/MCP.md).
 - **Open a project from the command line** - `--project <file>` opens a
   `.coveproj` on launch. See
   [Open a project from the command line](#open-a-project-from-the-command-line).
 - **Downloader cookie authentication (opt-in)** - use cookies from a browser
   or a cookies file for sites that need a login. Cookie paths and values are
   redacted from logs and errors.
-- **Pinned, verified yt-dlp** - builds bundle yt-dlp 2026.08.19 checked against
-  a SHA-256 pin, with an option to pick your own local yt-dlp executable.
-- **Updater fixes** - closing the app during an update check or download no
-  longer hangs, stalled downloads are bounded by a deadline, and a cancelled or
-  failed download never replaces the installed app.
+- **Pinned, verified yt-dlp** - release builds bundle a SHA-256-verified copy,
+  selected automatically. Cookie authentication is under the downloader's
+  **Advanced options**.
 
 ## What's new in v2.2.0
 
@@ -76,9 +67,8 @@ artifacts via GitHub Actions.
   downloaded via `yt-dlp` and dropped straight onto the timeline at the
   playhead. No detour through the OS file manager.
   Builds bundle yt-dlp 2026.08.19 with SHA-256 verification (Linux x86_64 and
-  Windows x86_64). Automatic selection is the default; Custom executable lets
-  you choose a trusted local yt-dlp, verified before download with its version
-  and source shown in the dialog.
+  Windows x86_64). Cove selects its bundled copy automatically; source installs
+  can use an installed yt-dlp when no bundle is present.
 - **Editor-friendly MP4 preference** - the downloader prefers H.264 video
   with AAC audio in an MP4 container so the result imports cleanly into
   the editor without re-encoding.
@@ -122,12 +112,13 @@ and more legible on top.
 
 **Subtitles that actually match on export**
 
-- **Preview and burn-in are now 1:1.** Previously libass silently scaled
-  SRTs up by ~2.5× on export (PlayRes 288 → output height) - no more
+- **SRT/VTT preview and burn-in are now 1:1.** Previously libass silently
+  scaled SRTs up by ~2.5× on export (PlayRes 288 → output height) - no more
   guess-the-size-and-re-export loop. The exporter emits a full ASS file
   with `PlayResX` / `PlayResY` matching the output resolution, so a 36-px
-  font in the Style dialog is 36 px in the exported video.
-- **Font picker** in the Style dialog - Arial, Helvetica, Liberation Sans,
+  font in the Style dialog is 36 px in the exported video. ASS/SSA instead
+  use the original script and its authored styling for burn-in.
+- **Font picker** in the SRT/VTT Style dialog - Arial, Helvetica, Liberation Sans,
   DejaVu Sans, Roboto, Open Sans, Noto Sans, Inter, Verdana, Tahoma,
   Trebuchet MS, Georgia, Times New Roman, Courier New, Liberation Mono,
   JetBrains Mono, Impact, Comic Sans MS. The list is filtered to what's
@@ -227,20 +218,16 @@ and more legible on top.
 
 - **SRT / VTT import** - drop onto the Subs tab. Double-click a row to make
   it the active burn-in track.
-- **Live preview** at the playhead, exactly matching what libass will burn
-  into the export (1:1 - same font, size, position, outline).
-- **Style dialog** - font family (filtered to installed fonts), font size,
-  text color, outline color, outline width, top / bottom position.
-- **Sync dialog** - nudge the track by ± N ms; offset is baked into the ASS
-  written to the temp dir on export so preview, sync dial, and burn-in
-  stay in lockstep.
-
-### Updates
-
-- **Auto-update notification** on startup checks the GitHub releases API.
-  When a newer version is published, a dialog offers to install it. AppImage
-  installs get an in-place download + swap + relaunch; other packagings open
-  the release page in the user's browser.
+- **ASS / SSA import and burn-in** - the original script is passed to
+  libass for export, preserving its dialogue events and authored styling.
+  Cove's live preview and Sync/Style controls are unavailable for these
+  formats; pre-sync them in a subtitle editor.
+- **Live preview** for SRT / VTT at the playhead, exactly matching what
+  libass burns into the export (1:1 - same font, size, position, outline).
+- **Style dialog** for SRT / VTT - font family (filtered to installed fonts),
+  font size, text color, outline color, outline width, top / bottom position.
+- **Sync dialog** for SRT / VTT - nudge the track by ± N ms; offset is baked
+  into the generated ASS on export so preview and burn-in stay in lockstep.
 
 ### Export
 
@@ -251,8 +238,8 @@ and more legible on top.
 - **Audio Track 1 + 2+ mix** - every added-audio clip is `atrim`'d to its own
   duration, `adelay`'d to its offset, `apad`'ed to the timeline length, then
   `amix`'d together. Optional "replace original audio" swap.
-- **Subtitle burn-in** via libass with a PlayRes-matched ASS file so font
-  sizes land exactly where the preview shows them.
+- **Subtitle burn-in** via libass: PlayRes-matched ASS generated for SRT/VTT;
+  original source scripts used for ASS/SSA.
 - **Live progress + ETA** from `ffmpeg -progress pipe:1` with EMA smoothing.
 - **Bundled ffmpeg** - no separate install required in the release builds.
 
@@ -339,11 +326,9 @@ arguments still works; each run starts a separate Cove process. Qt options such
 as `-platform offscreen`, `--platform offscreen` and `-style fusion` pass through.
 Unknown options or stray arguments are rejected with exit code 2.
 
-You can also use **Project -> Open Project...** in the GUI. GUI **Save** overwrites
-the opened file; use **Project -> Save As** to keep an MCP-generated revision.
-MCP revisions are immutable/no-clobber only under the MCP publication contract.
-For projects edited with Pi/MCP, see the [AI-to-GUI handoff](docs/MCP.md#ai-to-gui-handoff)
-for saving a revision and opening it yourself in Cove.
+You can also use **Project -> Open Project...** in the GUI. **Save** updates the
+open `.coveproj`; **Save As** creates a separate project file. Project files
+reference the media sources and do not modify them.
 
 ---
 
@@ -431,10 +416,7 @@ src/cove_video_editor/
 ├── thumbnails.py      QThread workers for thumbnails + peak waveforms
 ├── exporter.py        ffmpeg filtergraph + ASS writer + progress loop
 ├── ffmpeg_utils.py    ffprobe wrapper + format table + binary resolution
-├── updater.py         GitHub releases poll + AppImage in-place swap
 ├── downloader.py      yt-dlp download dialog + pinned binary verification
-├── mcp_server.py      optional local MCP server (stdio)
-├── agent_*.py         MCP sessions, path permissions, imports, exports
 └── assets/            icon
 
 packaging/
@@ -459,10 +441,12 @@ past the last video, with the preview going black.
 Export is one ffmpeg invocation per job: each clip becomes an input, a
 `filter_complex` graph trims / crops / scales / speed-adjusts / concatenates
 them, and each audio track is placed with `atrim + adelay + apad` before
-being `amix`'d with the clip audio (or replacing it). Subtitles are
+being `amix`'d with the clip audio (or replacing it). SRT/VTT cues are
 re-materialized into a temp ASS file with `PlayResX/PlayResY` set to the
 output resolution so `Fontsize` is in output pixels and matches the editor's
-live preview. Progress is parsed from `ffmpeg -progress pipe:1`; ETA is
+live preview. Native ASS/SSA scripts are copied intact into the export temp
+directory; their stored sync offset is applied around the libass filter.
+Progress is parsed from `ffmpeg -progress pipe:1`; ETA is
 derived from elapsed time vs. completion percentage with an EMA smoother.
 
 ---
