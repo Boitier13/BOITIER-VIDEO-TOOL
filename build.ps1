@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Build Cove Video Editor into a Windows Setup installer and a single-file
+    Build BOITIER VIDEO TOOL into a Windows Setup installer and a single-file
     portable executable. Both artifacts bundle ffmpeg, ffprobe, and yt-dlp.
 
 .DESCRIPTION
@@ -13,18 +13,18 @@
 
 .EXAMPLE
     .\build.ps1
-    .\build.ps1 -Version 1.2.0
+    .\build.ps1 -Version 2.5.0
 #>
 
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.0"
+    [string]$Version = "2.5.0"
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$App        = "cove-video-editor"
+$App        = "boitier-video-tool"
 $ReleaseDir = "release"
 $FfmpegUrl  = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 $YtDlpPins  = Join-Path $PSScriptRoot "packaging/yt-dlp-pins.json"
@@ -94,11 +94,11 @@ python -m venv .buildenv
 
 # --- 2. Generate .ico from the PNG -------------------------------------------
 
-Step "[2/7] Generating cove_icon.ico"
+Step "[2/7] Generating boitier_icon.ico"
 & .\.buildenv\Scripts\python.exe -c @"
 from PIL import Image
-Image.open('cove_icon.png').save(
-    'cove_icon.ico',
+Image.open('boitier_icon.png').save(
+    'boitier_icon.ico',
     sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)],
 )
 "@
@@ -137,9 +137,9 @@ $commonArgs = @(
     '--noconfirm', '--clean', '--log-level', 'WARN',
     '--windowed',
     '--name', $App,
-    '--icon', 'cove_icon.ico',
+    '--icon', 'boitier_icon.ico',
     '--paths', 'src',
-    '--add-data', ("src\cove_video_editor\assets\cove_icon.png" + [IO.Path]::PathSeparator + "cove_video_editor\assets"),
+    '--add-data', ("src\cove_video_editor\assets\boitier_icon.png" + [IO.Path]::PathSeparator + "cove_video_editor\assets"),
     '--hidden-import', 'PySide6.QtMultimedia',
     '--hidden-import', 'PySide6.QtMultimediaWidgets',
     '--exclude-module', 'PySide6.QtWebEngineCore',
@@ -161,7 +161,7 @@ $commonArgs = @(
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller (onedir) failed" }
 
 $dirAppDir = Join-Path 'dist' $App
-Copy-Item cove_icon.png $dirAppDir -Force
+Copy-Item boitier_icon.png $dirAppDir -Force
 if (Test-Path README.md) { Copy-Item README.md $dirAppDir -Force }
 if (Test-Path LICENSE)   { Copy-Item LICENSE   $dirAppDir -Force }
 if (Test-Path $ffmpegLicense) {
@@ -176,9 +176,9 @@ $portableName = "$App-portable"
     --noconfirm --clean --log-level WARN `
     --onefile --windowed `
     --name $portableName `
-    --icon cove_icon.ico `
+    --icon boitier_icon.ico `
     --paths src `
-    --add-data ("src\cove_video_editor\assets\cove_icon.png" + [IO.Path]::PathSeparator + "cove_video_editor\assets") `
+    --add-data ("src\cove_video_editor\assets\boitier_icon.png" + [IO.Path]::PathSeparator + "cove_video_editor\assets") `
     --hidden-import PySide6.QtMultimedia `
     --hidden-import PySide6.QtMultimediaWidgets `
     --exclude-module PySide6.QtWebEngineCore `
@@ -218,7 +218,7 @@ if (-not $iscc) { throw "Inno Setup (iscc.exe) not found. Install Inno Setup 6."
 
 $absSource  = (Resolve-Path $dirAppDir).Path
 $absRelease = (Resolve-Path $ReleaseDir).Path
-$absIcon    = (Resolve-Path cove_icon.ico).Path
+$absIcon    = (Resolve-Path boitier_icon.ico).Path
 
 & $iscc `
     "/DAppVersion=$Version" `
@@ -237,7 +237,7 @@ Copy-Item $portableSrc $portableDest -Force
 # --- 7. Cleanup ---------------------------------------------------------------
 
 Step "[7/7] Cleaning up"
-Remove-Item -Recurse -Force .buildenv, build, dist, cove_icon.ico -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force .buildenv, build, dist, boitier_icon.ico -ErrorAction SilentlyContinue
 Get-ChildItem -Filter *.spec | Remove-Item -Force -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force $ffTmp -ErrorAction SilentlyContinue
 

@@ -98,10 +98,10 @@ class _WinCase(unittest.TestCase):
         self.w = _win()
         self.addCleanup(self.w.deleteLater)
         self.warn = unittest.mock.patch.object(
-            app_mod.QMessageBox, "warning", return_value=None,
+            app_mod, "_show_warning", return_value=None,
         ).start()
         self.info = unittest.mock.patch.object(
-            app_mod.QMessageBox, "information", return_value=None,
+            app_mod, "_show_information", return_value=None,
         ).start()
         self.opener = unittest.mock.patch.object(app_mod, "_open_local").start()
         self.addCleanup(unittest.mock.patch.stopall)
@@ -198,9 +198,9 @@ class SuccessTests(_WinCase):
     def test_success_status_is_unchanged(self) -> None:
         out = self.succeed()
         self.assertEqual(
-            self.w.status.currentMessage(), f"Saved {out.name} (4.0 KB)",
+            self.w.status.currentMessage(), f"Enregistré : {out.name} (4.0 Ko)",
         )
-        self.assertIn(f"✓ Saved {out.name} (4.0 KB)", self.log_text())
+        self.assertIn(f"✓ Enregistré : {out.name} (4.0 Ko)", self.log_text())
 
     def test_success_does_not_open_anything_automatically(self) -> None:
         self.succeed()
@@ -277,7 +277,7 @@ class NewExportClearsTests(_WinCase):
         worker = self.start_export()
         worker.cancelled.emit()
         self.drain()  # production connects terminal signals queued
-        self.assertIn("Export cancelled", self.log_text())
+        self.assertIn("Exportation annulée", self.log_text())
 
         self.assertIsNone(self.w._last_export_output)
         self.assertFalse(self.btn_shown())
@@ -328,7 +328,7 @@ class CancelTests(_WinCase):
     def test_cancellation_ux_is_still_neutral(self) -> None:
         self.w._on_export_cancelled()
 
-        self.assertEqual(self.w.status.currentMessage(), "Export cancelled")
+        self.assertEqual(self.w.status.currentMessage(), "Exportation annulée")
         self.assertNotIn("✗", self.log_text())
         self.warn.assert_not_called()
 
@@ -354,7 +354,7 @@ class FailureTests(_WinCase):
     def test_failure_ux_is_unchanged(self) -> None:
         self.w._on_export_failed("boom")
 
-        self.assertEqual(self.w.status.currentMessage(), "Failed: boom")
+        self.assertEqual(self.w.status.currentMessage(), "Échec : boom")
         self.assertIn("✗ boom", self.log_text())
         self.assertTrue(self.w.details_btn.isChecked())
         self.warn.assert_called_once()
@@ -433,9 +433,9 @@ class DirectoryRemovedTests(_WinCase):
 
         self.assertEqual(
             self.w.status.currentMessage(),
-            "Export folder is no longer available",
+            "Le dossier d’exportation n’est plus disponible",
         )
-        self.assertIn("Export folder is no longer available", self.log_text())
+        self.assertIn("Le dossier d’exportation n’est plus disponible", self.log_text())
         self.info.assert_not_called()
         self.warn.assert_not_called()
 
@@ -443,8 +443,8 @@ class DirectoryRemovedTests(_WinCase):
         self._succeed_then_remove_folder()
         self.btn().click()
 
-        self.assertNotIn("Export failed", self.log_text())
-        self.assertNotIn("Failed:", self.w.status.currentMessage())
+        self.assertNotIn("Échec de l’exportation", self.log_text())
+        self.assertNotIn("Échec :", self.w.status.currentMessage())
 
 
 # --- Group J: the open helper failed ------------------------------------
@@ -464,9 +464,9 @@ class OpenHelperFailureTests(_WinCase):
         self.btn().click()
 
         self.assertEqual(
-            self.w.status.currentMessage(), "Could not open export folder",
+            self.w.status.currentMessage(), "Impossible d’ouvrir le dossier d’exportation",
         )
-        self.assertIn("Could not open export folder", self.log_text())
+        self.assertIn("Impossible d’ouvrir le dossier d’exportation", self.log_text())
         self.info.assert_not_called()
         self.warn.assert_not_called()
 

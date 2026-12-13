@@ -19,14 +19,14 @@ else:
     try:
         from .portable import is_portable, portable_data_dir
         if is_portable():
-            log_dir = portable_data_dir("cove-video-editor")
+            log_dir = portable_data_dir("boitier-video-tool")
         elif sys.platform == "win32":
             log_dir = os.path.join(
                 os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
-                "CoveVideoEditor",
+                "BoitierVideoTool",
             )
         else:
-            log_dir = os.path.join(os.path.expanduser("~"), ".cove-video-editor")
+            log_dir = os.path.join(os.path.expanduser("~"), ".boitier-video-tool")
         os.makedirs(log_dir, exist_ok=True)
         _fault_log = open(os.path.join(log_dir, "faulthandler.log"), "a", buffering=1)
         faulthandler.enable(file=_fault_log)
@@ -45,48 +45,70 @@ from .project_io import PROJECT_EXT  # noqa: E402
 from .app import MainWindow, drain_surviving_media_threads  # noqa: E402
 
 
+class _FrenchArgumentParser(argparse.ArgumentParser):
+    """French user-facing argparse text while preserving option spellings."""
+    def format_usage(self):
+        return super().format_usage().replace("usage:", "Utilisation :", 1)
+
+    def format_help(self):
+        text = super().format_help().replace("usage:", "Utilisation :", 1)
+        return text.replace("options:", "Options :", 1)
+
+    def error(self, message):
+        message = message.replace(
+            "argument --project: expected one argument",
+            "l’option --project doit être suivie d’un chemin",
+        )
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{self.prog}: erreur : {message}\n")
+
+
 class _ProjectPathAction(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
         if getattr(namespace, self.dest, None) is not None:
-            parser.error("--project may be specified only once")
+            parser.error("--project ne peut être indiqué qu’une seule fois")
         setattr(namespace, self.dest, values)
 
 
 def _parse_startup_args(
     argv: list[str],
 ) -> tuple[argparse.ArgumentParser, Path | None, list[str]]:
-    """Parse Cove's option before Qt consumes its own command-line tokens."""
+    """Parse BOITIER VIDEO TOOL's option before Qt consumes its own command-line tokens."""
     launcher = os.path.basename(argv[0])
     prog = "python3 -m cove_video_editor" if launcher == "__main__.py" else launcher
-    parser = argparse.ArgumentParser(
-        prog=prog, allow_abbrev=False, add_help=True,
-        description="Start Cove Video Editor, optionally opening a project.",
-        epilog="Qt options such as -platform and -style are also accepted. "
-               "The separate-token forms -platform, --platform, -style and --style "
-               "require a following non-dash value. Other Qt options pass through "
-               "without validation. "
-               "A path starting with '-' must use --project=PATH.",
+    parser = _FrenchArgumentParser(
+        prog=prog, allow_abbrev=False, add_help=False,
+        description="Démarrer BOITIER VIDEO TOOL, en ouvrant éventuellement un projet.",
+        epilog="Les options Qt comme -platform et -style sont également acceptées. "
+               "Les formes -platform, --platform, -style et --style suivies d’un "
+               "argument séparé nécessitent une valeur ne commençant pas par « - ». "
+               "Les autres options Qt sont transmises sans validation. "
+               "Pour un chemin commençant par « - », utilisez --project=CHEMIN.",
     )
     parser.add_argument(
-        "--project", metavar="PATH", action=_ProjectPathAction,
-        help="open an existing .coveproj after the window appears",
+        "-h", "--help", action="help",
+        help="Afficher ce message d’aide et quitter.",
+    )
+    parser.add_argument(
+        "--project", metavar="CHEMIN", action=_ProjectPathAction,
+        help="ouvrir un projet .coveproj existant après l’affichage de la fenêtre",
     )
     args, remainder = parser.parse_known_args(argv[1:])
     qt_value_options = {"-platform", "--platform", "-style", "--style"}
     for index, option in enumerate(remainder):
         if option in qt_value_options:
             if index + 1 >= len(remainder) or remainder[index + 1].startswith("-"):
-                parser.error(f"{option} needs a value that does not start with '-'")
+                parser.error(f"{option} doit être suivi d’une valeur ne commençant pas par « - »")
     path = None
     if args.project is not None:
         if not args.project:
-            parser.error("--project PATH must not be empty")
+            parser.error("--project CHEMIN ne doit pas être vide")
         # abspath uses the launch directory, preserving symlinks and literal ~.
         path = Path(os.path.abspath(args.project))
         if not os.path.isfile(path):
-            parser.error(f"--project must name an existing file: {path}")
+            parser.error(f"--project doit désigner un fichier existant : {path}")
         if path.suffix.lower() != PROJECT_EXT:
-            parser.error(f"--project file must have the {PROJECT_EXT} extension: {path}")
+            parser.error(f"--project doit désigner un fichier avec l’extension {PROJECT_EXT} : {path}")
     return parser, path, remainder
 
 
@@ -97,13 +119,13 @@ def main(argv: list[str] | None = None) -> int:
     leftover = app.arguments()[1:]
     if leftover:
         parser.print_usage(file=sys.stderr)
-        print(f"{parser.prog}: error: unsupported arguments: {' '.join(leftover)}",
+        print(f"{parser.prog}: erreur : arguments non pris en charge : {' '.join(leftover)}",
               file=sys.stderr)
-        print("Cove's own option is --project PATH; Qt options such as "
-              "-platform/-style are also accepted.", file=sys.stderr)
+        print("BOITIER VIDEO TOOL utilise --project CHEMIN; les options Qt "
+              "comme -platform/-style sont également acceptées.", file=sys.stderr)
         return 2
-    app.setApplicationName("Cove Video Editor")
-    app.setOrganizationName("Cove")
+    app.setApplicationName("BOITIER VIDEO TOOL")
+    app.setOrganizationName("BOITIER")
     theme.apply_theme(app)
     win = MainWindow()
     try:

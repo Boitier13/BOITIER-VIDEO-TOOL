@@ -193,7 +193,7 @@ class _WinCase(_TempTree):
         # export failure. Captured rather than suppressed so the error
         # tests can assert on what the user was actually told.
         warn = unittest.mock.patch.object(
-            app_mod.QMessageBox, "warning", return_value=None)
+            app_mod, "_show_warning", return_value=None)
         self.warned = warn.start()
         self.addCleanup(warn.stop)
         # `_SURVIVING_MEDIA_THREADS` is module state by design, so leave
@@ -2446,7 +2446,7 @@ class NativeSubtitleUiTests(_WinCase):
                     hide.assert_called_once_with()
 
                 with unittest.mock.patch.object(
-                    app_mod.QMessageBox, "information", return_value=None,
+                    app_mod, "_show_information", return_value=None,
                 ) as info:
                     w._on_sub_style_requested()
                     self.assertEqual(

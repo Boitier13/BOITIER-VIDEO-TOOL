@@ -30,8 +30,14 @@ jobs:
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
+  test-suite:
+    name: Unit and export smoke tests
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+
   build-linux:
-    needs: resolve-version
+    needs: [resolve-version, test-suite]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.resolve-version.outputs.version }}
@@ -69,7 +75,7 @@ jobs:
           if-no-files-found: error
 
   build-windows:
-    needs: resolve-version
+    needs: [resolve-version, test-suite]
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.resolve-version.outputs.version }}
@@ -99,8 +105,111 @@ jobs:
           path: release/*-Portable.exe
           if-no-files-found: error
 
+  validate-linux:
+    name: Smoke-test Linux packages on a clean runner
+    needs: build-linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download AppImage
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-appimage
+          path: artifacts/linux-appimage
+
+      - name: Download .deb
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-deb
+          path: artifacts/linux-deb
+
+      - name: Install Qt runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libdbus-1-3 \
+            libegl1 \
+            libgl1 \
+            libxcb-cursor0 \
+            libxcb-icccm4 \
+            libxcb-keysyms1 \
+            libxcb-shape0 \
+            libxcb-xinerama0 \
+            libxkbcommon0 \
+            libxkbcommon-x11-0
+
+      - name: Launch AppImage and install/run .deb
+        shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -euo pipefail
+          appimage="$(find "$PWD/artifacts/linux-appimage" -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
+          deb="$(find "$PWD/artifacts/linux-deb" -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$appimage" || { echo "AppImage artifact missing" >&2; exit 1; }
+          test -n "$deb" || { echo ".deb artifact missing" >&2; exit 1; }
+          chmod +x "$appimage"
+          appimage_help="$("$appimage" --help 2>&1)"
+          printf '%s\n' "$appimage_help"
+          grep -Fq 'BOITIER VIDEO TOOL' <<< "$appimage_help"
+          sudo apt-get install -y "$deb"
+          dpkg -s boitier-video-tool
+          deb_help="$(boitier-video-tool --help 2>&1)"
+          printf '%s\n' "$deb_help"
+          grep -Fq 'BOITIER VIDEO TOOL' <<< "$deb_help"
+
+  validate-windows:
+    name: Install and smoke-test Windows packages on a clean runner
+    needs: build-windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download Setup installer
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-setup
+          path: artifacts/windows-setup
+
+      - name: Download Portable executable
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-portable
+          path: artifacts/windows-portable
+
+      - name: Install Setup and smoke-test both executables
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem -Path artifacts/windows-setup -Filter '*-Setup.exe' -File | Select-Object -First 1
+          $portable = Get-ChildItem -Path artifacts/windows-portable -Filter '*-Portable.exe' -File | Select-Object -First 1
+          if ($null -eq $setup) { throw 'Setup installer artifact missing' }
+          if ($null -eq $portable) { throw 'Portable executable artifact missing' }
+
+          $installDir = Join-Path $env:RUNNER_TEMP 'boitier-clean-install'
+          $installer = Start-Process -FilePath $setup.FullName `
+            -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$installDir") `
+            -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { throw "Setup installer exited $($installer.ExitCode)" }
+
+          $installedExe = Join-Path $installDir 'boitier-video-tool.exe'
+          if (-not (Test-Path -LiteralPath $installedExe -PathType Leaf)) {
+            throw "Installed executable missing: $installedExe"
+          }
+
+          function Test-ExecutableStartup {
+            param([Parameter(Mandatory = $true)][string]$ExecutablePath)
+            $process = Start-Process -FilePath $ExecutablePath -ArgumentList @('--help') -Wait -PassThru
+            if ($process.ExitCode -ne 0) {
+              throw "Packaged executable failed its --help startup check (exit $($process.ExitCode)): $ExecutablePath"
+            }
+            Write-Output "Packaged executable startup OK: $ExecutablePath"
+          }
+
+          Test-ExecutableStartup -ExecutablePath $installedExe
+          Test-ExecutableStartup -ExecutablePath $portable.FullName
+
   publish:
-    needs: [build-linux, build-windows]
+    needs: [validate-linux, validate-windows]
     runs-on: ubuntu-latest
     if: github.ref_type == 'tag'
     steps:

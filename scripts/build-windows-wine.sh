@@ -17,8 +17,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="${VERSION:-2.2.0}"
-APP="cove-video-editor"
+VERSION="${VERSION:-2.5.0}"
+APP="boitier-video-tool"
 RELEASE_DIR="$ROOT/release"
 mkdir -p "$RELEASE_DIR"
 
@@ -126,11 +126,11 @@ FFMPEG_WIN=$(winepath -w "$FFMPEG_EXE")
 FFPROBE_WIN=$(winepath -w "$FFPROBE_EXE")
 
 # ---------------------------------------------------------------- 2. Icon
-echo "==> Generating cove_icon.ico"
+echo "==> Generating boitier_icon.ico"
 wine "$WIN_PY" -c "
 from PIL import Image
-Image.open('cove_icon.png').save(
-    'cove_icon.ico',
+Image.open('boitier_icon.png').save(
+    'boitier_icon.ico',
     sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)],
 )
 " >/dev/null 2>&1
@@ -139,12 +139,12 @@ Image.open('cove_icon.png').save(
 rm -rf "$ROOT/build/win-onedir" "$ROOT/build/win-onefile" "$ROOT/dist"
 mkdir -p "$ROOT/build/win-onedir" "$ROOT/build/win-onefile"
 
-ASSET_DATA="src\\cove_video_editor\\assets\\cove_icon.png;cove_video_editor\\assets"
+ASSET_DATA="src\\cove_video_editor\\assets\\boitier_icon.png;cove_video_editor\\assets"
 
 COMMON_ARGS=(
   --noconfirm --clean --log-level WARN
   --windowed
-  --icon cove_icon.ico
+  --icon boitier_icon.ico
   --paths src
   --add-data "$ASSET_DATA"
   --hidden-import PySide6.QtMultimedia
@@ -174,7 +174,7 @@ wine "$WIN_PY" -m PyInstaller \
 
 ONEDIR="$ROOT/build/win-onedir/dist/$APP"
 [ -d "$ONEDIR" ] || { echo "onedir output missing: $ONEDIR"; exit 1; }
-cp -f cove_icon.png "$ONEDIR/"
+cp -f boitier_icon.png "$ONEDIR/"
 [ -f README.md ]          && cp -f README.md          "$ONEDIR/"
 [ -f LICENSE ]            && cp -f LICENSE            "$ONEDIR/"
 [ -f "$FFMPEG_LICENSE" ]  && cp -f "$FFMPEG_LICENSE"  "$ONEDIR/FFMPEG-LICENSE.txt"
@@ -206,7 +206,7 @@ fi
 echo "==> Building Setup.exe with Inno Setup"
 SRC_WIN=$(winepath -w "$ONEDIR")
 OUT_WIN=$(winepath -w "$RELEASE_DIR")
-ICON_WIN=$(winepath -w "$ROOT/cove_icon.ico")
+ICON_WIN=$(winepath -w "$ROOT/boitier_icon.ico")
 
 wine "$ISCC_UNIX" \
   "/DAppVersion=$VERSION" \

@@ -59,6 +59,13 @@ def setUpModule() -> None:
     _app = QApplication.instance() or QApplication([])
 
 
+def _select_preset(window: MainWindow, key: str) -> None:
+    index = window.crop_aspect_combo.findData(key)
+    if index < 0:
+        raise AssertionError(f"Missing crop preset key: {key}")
+    window.crop_aspect_combo.setCurrentIndex(index)
+
+
 # --- helpers -----------------------------------------------------------
 
 
@@ -224,7 +231,7 @@ class GeometryTests(unittest.TestCase, _Geom):
 
     def test_b4_off_center_custom_crop_maps_proportionally(self) -> None:
         v = _view(1920, 1080, 640, 360)
-        v.set_crop_indicator((0.1, 0.2, 0.3, 0.4), "Crop")
+        v.set_crop_indicator((0.1, 0.2, 0.3, 0.4), "Recadrage")
         src, crop = v.crop_indicator_geometry()
         self.assertAlmostEqual(
             (crop.left() - src.left()) / src.width(), 0.1, places=6)
@@ -235,7 +242,7 @@ class GeometryTests(unittest.TestCase, _Geom):
 
     def test_b5_geometry_follows_the_view_transform_after_resize(self) -> None:
         v = _view(1920, 1080, 640, 360)
-        v.set_crop_indicator((0.1, 0.2, 0.3, 0.4), "Crop")
+        v.set_crop_indicator((0.1, 0.2, 0.3, 0.4), "Recadrage")
         _, small = v.crop_indicator_geometry()
         v.resize(1280, 720)
         QApplication.processEvents()
@@ -245,7 +252,7 @@ class GeometryTests(unittest.TestCase, _Geom):
 
     def test_b6_crop_geometry_never_escapes_the_source_rect(self) -> None:
         v = _view(1920, 1080, 640, 360)
-        v.set_crop_indicator((0.9, 0.9, 0.5, 0.5), "Crop")
+        v.set_crop_indicator((0.9, 0.9, 0.5, 0.5), "Recadrage")
         src, crop = v.crop_indicator_geometry()
         self.assert_inside(crop, src, "crop must stay inside the source frame")
 
@@ -256,7 +263,7 @@ class GeometryTests(unittest.TestCase, _Geom):
 class MatteTests(unittest.TestCase):
     def setUp(self) -> None:
         self.v = _view(1920, 1080, 640, 360)
-        self.v.set_crop_indicator((0.3, 0.25, 0.4, 0.5), "Crop")
+        self.v.set_crop_indicator((0.3, 0.25, 0.4, 0.5), "Recadrage")
         self.src, self.crop = self.v.crop_indicator_geometry()
         self.img = _render_foreground(self.v)
 
@@ -300,7 +307,7 @@ class MatteTests(unittest.TestCase):
     def test_c7_matte_stays_off_the_letterbox_outside_the_source(self) -> None:
         """A tall viewport letterboxes 16:9 source; bars stay untouched."""
         v = _view(1920, 1080, 400, 600)
-        v.set_crop_indicator((0.3, 0.25, 0.4, 0.5), "Crop")
+        v.set_crop_indicator((0.3, 0.25, 0.4, 0.5), "Recadrage")
         src, _ = v.crop_indicator_geometry()
         img = _render_foreground(v)
         self.assertGreater(src.top(), 4.0, "expected a letterboxed layout")
@@ -318,7 +325,7 @@ class BorderTests(unittest.TestCase):
 
     def test_d1_an_effective_crop_draws_a_boundary(self) -> None:
         v = _view(1920, 1080, 640, 360)
-        v.set_crop_indicator((0.3, 0.25, 0.4, 0.5), "Crop")
+        v.set_crop_indicator((0.3, 0.25, 0.4, 0.5), "Recadrage")
         self.assertNotIn(self._border_lum(v), (WHITE, MATTE))
 
     def test_d2_no_crop_draws_nothing_at_all(self) -> None:
@@ -334,7 +341,7 @@ class BorderTests(unittest.TestCase):
     def test_d4_zooming_does_not_inflate_the_boundary(self) -> None:
         def thickness(px_w: int, px_h: int) -> int:
             v = _view(1920, 1080, px_w, px_h)
-            v.set_crop_indicator((0.3, 0.25, 0.4, 0.5), "Crop")
+            v.set_crop_indicator((0.3, 0.25, 0.4, 0.5), "Recadrage")
             _, crop = v.crop_indicator_geometry()
             img = _render_foreground(v)
             x = int(crop.center().x())
@@ -358,7 +365,7 @@ class PillTextTests(unittest.TestCase):
 
     def test_e3_free_custom_crop_reads_crop(self) -> None:
         """Not 'Active' - the toolbar's word - and not an invented ratio."""
-        self.assertEqual(crop_badge_label(FREE), "Crop")
+        self.assertEqual(crop_badge_label(FREE), "Recadrage")
 
     def test_e4_label_never_carries_pixel_dimensions(self) -> None:
         for preset in (TIKTOK, SQUARE, LANDSCAPE, FREE, ""):
@@ -375,7 +382,7 @@ class PillTextTests(unittest.TestCase):
 
     def test_e6_unknown_preset_falls_back_to_crop(self) -> None:
         for preset in ("", "bogus", "9:16 but not really"):
-            self.assertEqual(crop_badge_label(preset), "Crop")
+            self.assertEqual(crop_badge_label(preset), "Recadrage")
 
 
 # --- Group F: pill visibility ------------------------------------------
@@ -453,7 +460,7 @@ class EditGatingTests(unittest.TestCase):
         c = _clip(_asset(), crop_rect=(0.25, 0.0, 0.5, 1.0), crop_preset=TIKTOK)
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(SQUARE)
+        _select_preset(w, SQUARE)
         w._on_crop_confirm_clicked()
         self.assertEqual(w.video_view.crop_indicator_rect(), c.crop_rect)
         self.assertEqual(w.video_view.crop_indicator_label(), "1:1")
@@ -467,7 +474,7 @@ class EditGatingTests(unittest.TestCase):
         w._on_crop_confirm_clicked()
         self.assertIsNone(c.crop_rect)
         self.assertIsNone(w.video_view.crop_indicator_rect())
-        self.assertEqual(w.crop_btn.text(), "Crop")
+        self.assertEqual(w.crop_btn.text(), "Recadrer")
         w.close()
 
 
@@ -544,7 +551,7 @@ class ToolbarSeparationTests(unittest.TestCase):
         w = _win([a, b], select=0)
         _preview(w, b)
         w._update_crop_button_status()
-        self.assertEqual(w.crop_btn.text(), "Crop (9:16)")
+        self.assertEqual(w.crop_btn.text(), "Recadrer (9:16)")
         self.assertEqual(w.video_view.crop_indicator_label(), "1:1")
         w.close()
 
@@ -555,7 +562,7 @@ class ToolbarSeparationTests(unittest.TestCase):
         w = _win([a, b], select=0)
         _preview(w, b)
         w._update_crop_button_status()
-        self.assertEqual(w.crop_btn.text(), "Crop (9:16)")
+        self.assertEqual(w.crop_btn.text(), "Recadrer (9:16)")
         self.assertIsNone(w.video_view.crop_indicator_rect())
         w.close()
 
@@ -568,7 +575,7 @@ class UndoRedoTests(unittest.TestCase):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._on_crop_confirm_clicked()
         self.assertIsNotNone(w.video_view.crop_indicator_rect())
         self.assertEqual(w.video_view.crop_indicator_label(), "9:16")
@@ -578,7 +585,7 @@ class UndoRedoTests(unittest.TestCase):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._on_crop_confirm_clicked()
         w._undo()
         self.assertIsNone(w.video_view.crop_indicator_rect())
@@ -588,7 +595,7 @@ class UndoRedoTests(unittest.TestCase):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._on_crop_confirm_clicked()
         w._undo()
         w._redo()
@@ -601,7 +608,7 @@ class UndoRedoTests(unittest.TestCase):
         b = _clip(_asset("b.mp4"), start=10.0)
         w = _win([a, b], select=0)
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._on_crop_confirm_clicked()
         w._undo()
         previewed = w._current_preview_clip()

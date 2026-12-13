@@ -56,7 +56,7 @@ class AssetList(QListWidget):
     browseRequested = Signal()           # empty area clicked - open a picker
 
     # Empty-state hint: both ways to get media in.
-    EMPTY_HINT = ("Click to browse for files", "or drop files or folders here")
+    EMPTY_HINT = ("Cliquez pour choisir des fichiers", "ou déposez des fichiers ou dossiers ici")
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -325,10 +325,10 @@ class ClipBin(QWidget):
         # labels match the design mockup and keep all four tabs visible at
         # 280 px clip-bin widths.
         self._tabs: list[tuple[str, QListWidget | QWidget]] = [
-            ("Video", self.video_list),
+            ("Vidéos", self.video_list),
             ("Audio", self.audio_list),
             ("Images", self.image_list),
-            ("Subs", self._sub_tab),
+            ("Sous-titres", self._sub_tab),
         ]
         for base, widget in self._tabs:
             self.tabs.addTab(widget, base)
@@ -344,23 +344,23 @@ class ClipBin(QWidget):
         strip = QHBoxLayout()
         strip.setContentsMargins(6, 4, 6, 4)
         hint = QLabel(
-            "SRT/VTT: preview, Cove sync + style. ASS/SSA: source styling "
-            "on export; no live preview or Cove Sync/Style controls."
+            "SRT/VTT : aperçu, synchronisation et style BOITIER. "
+            "ASS/SSA : style d’origine conservé à l’export."
         )
         hint.setStyleSheet(f"color:{theme.TEXT_3}; font-size:11px;")
         hint.setWordWrap(True)
         strip.addWidget(hint, stretch=1)
-        self.sync_btn = QPushButton("Sync…")
+        self.sync_btn = QPushButton("Synchroniser…")
         self.sync_btn.setToolTip(
-            "Available for SRT/VTT cues. ASS/SSA scripts must be synced in a "
-            "subtitle editor; their original source is used for export."
+            "Disponible pour les sous-titres SRT/VTT. Synchronisez les fichiers "
+            "ASS/SSA dans un éditeur spécialisé; leur source originale est exportée."
         )
         self.sync_btn.clicked.connect(self.subSyncRequested)
         strip.addWidget(self.sync_btn)
         self.style_btn = QPushButton("Style…")
         self.style_btn.setToolTip(
-            "Cove preview and style controls are available for SRT/VTT; "
-            "ASS/SSA keep their embedded source styling."
+            "L’aperçu et les réglages de style BOITIER sont disponibles pour "
+            "SRT/VTT; les fichiers ASS/SSA conservent leur style intégré."
         )
         self.style_btn.clicked.connect(self.subStyleRequested)
         strip.addWidget(self.style_btn)
@@ -474,10 +474,10 @@ class ClipBin(QWidget):
 
     def _refresh_tab_labels(self) -> None:
         counts = {
-            "Video": self.video_list.count(),
+            "Vidéos": self.video_list.count(),
             "Audio": self.audio_list.count(),
             "Images": self.image_list.count(),
-            "Subs": self.subs_list.count(),
+            "Sous-titres": self.subs_list.count(),
         }
         for idx, (base, _widget) in enumerate(self._tabs):
             n = counts.get(base, 0)

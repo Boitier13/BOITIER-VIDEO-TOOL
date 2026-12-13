@@ -57,9 +57,23 @@ QUALITY_FORMATS = {
     "360p": _quality_format(360),
 }
 
-AUTH_MODES = ("None", "Browser cookies", "Cookie file")
+# These keys are persisted in QSettings and consumed by the command builder;
+# only their presentation is translated.
+AUTH_MODE_LABELS = {
+    "None": "Aucun",
+    "Browser cookies": "Cookies du navigateur",
+    "Cookie file": "Fichier de cookies",
+}
+AUTH_MODES = tuple(AUTH_MODE_LABELS)
 SUPPORTED_BROWSERS = ("brave", "chrome", "chromium", "edge", "firefox", "opera", "safari", "vivaldi", "whale")
-CONFIG_NOTE = "External yt-dlp configuration is ignored (--ignore-config)."
+QUALITY_LABELS = {
+    "Best": "Meilleure qualité",
+    "1080p": "1080p",
+    "720p": "720p",
+    "480p": "480p",
+    "360p": "360p",
+}
+CONFIG_NOTE = "La configuration externe de yt-dlp est ignorée (--ignore-config)."
 
 
 class DownloadInputError(ValueError):
@@ -68,29 +82,29 @@ class DownloadInputError(ValueError):
 
 def browser_specification(browser: str, profile: str = "") -> str:
     if browser not in SUPPORTED_BROWSERS:
-        raise DownloadInputError("Choose a supported browser.")
+        raise DownloadInputError("Choisissez un navigateur pris en charge.")
     # Trim outer whitespace; preserve internal spaces, Unicode and drive colons.
     if len(profile) > 1024 or any(ord(c) < 32 or ord(c) == 127 for c in profile):
-        raise DownloadInputError("Profile must not contain control characters.")
+        raise DownloadInputError("Le profil ne doit pas contenir de caractères de contrôle.")
     profile = profile.strip()
     if (len(profile) > 1024 or "::" in profile or profile.startswith(("+", ":"))
             or any(ord(c) < 32 or ord(c) == 127 for c in profile)):
-        raise DownloadInputError("Use a profile name or path without control characters, :: or a leading +.")
+        raise DownloadInputError("Utilisez un nom ou un chemin de profil sans caractères de contrôle, « :: » ni signe « + » initial.")
     return browser + (":" + profile if profile else "")
 
 
 def validate_cookie_file(value: str | Path) -> Path:
     if not str(value).strip():
-        raise DownloadInputError("Choose a cookie file.")
+        raise DownloadInputError("Choisissez un fichier de cookies.")
     try:
         path = Path(value).expanduser().resolve()
         if not path.is_file() or path.stat().st_size > 16 * 1024 * 1024 or not os.access(path, os.R_OK):
-            raise DownloadInputError("Choose a readable regular cookie file no larger than 16 MiB.")
+            raise DownloadInputError("Choisissez un fichier de cookies ordinaire, lisible et ne dépassant pas 16 Mio.")
         with path.open("rb"):
             pass  # Access check only: cookie contents never enter Cove.
         return path
     except (OSError, ValueError, RuntimeError):
-        raise DownloadInputError("Choose a readable regular cookie file no larger than 16 MiB.") from None
+        raise DownloadInputError("Choisissez un fichier de cookies ordinaire, lisible et ne dépassant pas 16 Mio.") from None
 
 
 def build_download_command(base_command, *, url, quality, output_folder,
@@ -98,9 +112,9 @@ def build_download_command(base_command, *, url, quality, output_folder,
                            browser_profile="", cookie_file="") -> list[str]:
     url = url.strip()
     if not url or url.startswith("-") or any(ord(c) < 32 or ord(c) == 127 for c in url):
-        raise DownloadInputError("Paste a video URL that does not start with '-'.")
+        raise DownloadInputError("Saisissez l’URL d’une vidéo. Elle ne doit pas commencer par « - ».")
     if auth_mode not in AUTH_MODES:
-        raise DownloadInputError("Choose a valid sign-in mode.")
+        raise DownloadInputError("Choisissez un mode d’authentification valide.")
     # Verified against yt-dlp 2026.08.19 --help; external config must not
     # enable cookie access behind the user's visible consent choice.
     cmd = [*base_command, "--ignore-config", "--newline", "--no-playlist",
@@ -213,17 +227,27 @@ def classify_failure(output: str, auth_mode: str = "None") -> str:
 
 def failure_summary(category: str) -> str:
     if category in ("AUTH_REQUIRED", "BOT_VERIFICATION"):
-        return "YouTube is asking for authentication.\n\nChoose Browser cookies or Cookie file\nand try again.\n\nAuthentication may help, but YouTube\ncan still reject some requests or networks."
+        return "YouTube demande une authentification.\n\nChoisissez « Cookies du navigateur » ou\n« Fichier de cookies », puis réessayez.\n\nL’authentification peut aider, mais YouTube\npeut toujours refuser certaines requêtes ou certains réseaux."
     if category == "AUTH_REJECTED":
-        return "YouTube still rejected this request\nwith the selected authentication.\n\nCheck that your browser session or\ncookie file is valid, then retry."
+        return "YouTube a refusé cette requête malgré\nl’authentification sélectionnée.\n\nVérifiez que la session du navigateur ou le\nfichier de cookies est valide, puis réessayez."
     return {
-        "COOKIE_ACCESS_FAILED": "yt-dlp could not access the selected cookies.\nCheck the browser session or cookie file permissions.",
-        "COOKIE_FILE_INVALID": "yt-dlp could not use this cookie file.\nChoose a valid Netscape format cookie file.",
-        "VIDEO_UNAVAILABLE": "This video is unavailable to this request.",
-        "NETWORK_ERROR": "The download encountered a network error.\nCheck your connection and try again.",
-        "YT_DLP_MISSING": "yt-dlp is required to download videos. Install yt-dlp and try again.",
-        "FFMPEG_ERROR": "The video could not be processed.\nCheck that ffmpeg is available; see Details.",
-    }.get(category, "The download failed. See Details for the yt-dlp diagnostic.")
+        "COOKIE_ACCESS_FAILED": "yt-dlp n’a pas pu accéder aux cookies sélectionnés.\nVérifiez la session du navigateur ou les droits d’accès au fichier.",
+        "COOKIE_FILE_INVALID": "yt-dlp n’a pas pu utiliser ce fichier de cookies.\nChoisissez un fichier valide au format Netscape.",
+        "VIDEO_UNAVAILABLE": "Cette vidéo n’est pas accessible avec cette requête.",
+        "NETWORK_ERROR": "Une erreur réseau a interrompu le téléchargement.\nVérifiez votre connexion, puis réessayez.",
+        "YT_DLP_MISSING": "yt-dlp est nécessaire pour télécharger des vidéos.\nInstallez yt-dlp, puis réessayez.",
+        "FFMPEG_ERROR": "Impossible de traiter la vidéo.\nVérifiez que ffmpeg est disponible; consultez les détails.",
+    }.get(category, "Le téléchargement a échoué. Consultez les détails du diagnostic yt-dlp.")
+
+
+def _show_warning(parent: QWidget, title: str, text: str) -> int:
+    """Show a download warning with a French dismissal button."""
+    box = QMessageBox(QMessageBox.Icon.Warning, title, text,
+                      QMessageBox.StandardButton.Ok, parent)
+    button = box.button(QMessageBox.StandardButton.Ok)
+    if button is not None:
+        button.setText("Fermer")
+    return box.exec()
 
 
 def _popen_options(os_name: str) -> dict:
@@ -313,19 +337,22 @@ class DownloadWorker(QObject):
                     and re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}\S*", candidate)):
                 version = candidate
             else:
-                reason = f"Version probe exited with status {proc.returncode}."
+                reason = f"La vérification de la version s’est terminée avec le code {proc.returncode}."
         except subprocess.TimeoutExpired:
             if self._proc is not None:
                 self._kill_cancelled_process(self._proc)
-            reason = "Version probe timed out."
+            reason = "Le délai de vérification de la version a été dépassé."
         except Exception as exc:  # Automatic downloads remain non-gating.
-            reason = self._safe(f"Version probe failed: {exc}")
+            reason = self._safe(f"Échec de la vérification de la version : {exc}")
         finally:
             self._finish_cancelled_process()
             with self._process_lock:
                 self._proc = None
-        info = self._safe(f"yt-dlp {version or 'unknown'} ({tool.source})")
-        lines = [info, CONFIG_NOTE, f"Executable: {tool.command[0]}"]
+        source_labels = {"bundled": "inclus", "system": "installé sur le système",
+                         "python module": "module Python"}
+        source = source_labels.get(tool.source, tool.source)
+        info = self._safe(f"yt-dlp {version or 'version inconnue'} ({source})")
+        lines = [info, CONFIG_NOTE, f"Exécutable : {tool.command[0]}"]
         if reason:
             lines.append(reason)
         self.details.emit(self._safe("\n".join(lines)))
@@ -349,7 +376,7 @@ class DownloadWorker(QObject):
             tool = _yt_dlp_command()
             if tool is None:
                 value = failure_summary("YT_DLP_MISSING")
-                self.details.emit(f"yt-dlp unknown (not found)\n{CONFIG_NOTE}")
+                self.details.emit(f"yt-dlp : version inconnue (introuvable)\n{CONFIG_NOTE}")
                 return
             cmd = build_download_command(tool.command, url=self._url, quality=self._quality,
                                          output_folder=self._output_folder,
@@ -363,7 +390,7 @@ class DownloadWorker(QObject):
             self._version_details(tool, env)  # Runs only on this worker thread.
             if self._cancelled:
                 return
-            self.status.emit("Starting download...")
+            self.status.emit("Démarrage du téléchargement…")
             self._start_process(
                 cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 encoding="utf-8", errors="replace", bufsize=1, env=env,
@@ -385,7 +412,7 @@ class DownloadWorker(QObject):
                 if pct is not None:
                     last_pct = max(last_pct, pct)
                     self.progress.emit(last_pct)
-                    self.status.emit("Downloading...")
+                    self.status.emit("Téléchargement en cours…")
                     continue
                 maybe_path = self._path_from_line(line)
                 if maybe_path is not None:
@@ -407,17 +434,17 @@ class DownloadWorker(QObject):
                 value = failure_summary(classify_failure("\n".join(error_output), self._auth["auth_mode"]))
                 return
             if out_path is None or self._path_from_line(str(out_path)) is None:
-                value = "Download finished, but yt-dlp did not report a valid MP4 file in the output folder."
+                value = "Téléchargement terminé, mais yt-dlp n’a signalé aucun fichier MP4 valide dans le dossier de destination."
                 return
             self.progress.emit(100)
-            self.status.emit(self._safe(f"Downloaded {out_path.name}"))
+            self.status.emit(self._safe(f"Téléchargement terminé : {out_path.name}"))
             outcome, value = "finished", out_path
         except FileNotFoundError:
             value = failure_summary("YT_DLP_MISSING")
         except DownloadInputError as exc:
             value = str(exc)  # Input validation errors use fixed copy, without input echoes.
         except Exception as exc:  # noqa: BLE001
-            self.details.emit(self._safe(f"Download exception: {exc}"))
+            self.details.emit(self._safe(f"Exception pendant le téléchargement : {exc}"))
         finally:
             self._finish_cancelled_process()
             self._proc = None
@@ -476,9 +503,9 @@ class DownloadWorker(QObject):
                 self._kill_cancelled_process(proc)
                 proc.wait(timeout=3)
             except Exception:
-                self.details.emit("Child process cleanup did not complete within the timeout.")
+                self.details.emit("Le nettoyage du processus enfant n’a pas abouti dans le délai imparti.")
         except Exception:  # Cleanup failures must still produce one terminal signal.
-            self.details.emit("Child process cleanup could not be completed.")
+            self.details.emit("Impossible de terminer le nettoyage du processus enfant.")
         finally:
             with self._process_lock:
                 if self._cancel_timer is not None:
@@ -504,7 +531,7 @@ class DownloadWorker(QObject):
     def _status_from_output(line: str) -> str | None:
         lowered = line.lower()
         if "[merger]" in lowered or "merging formats" in lowered:
-            return "Merging..."
+            return "Fusion en cours…"
         if (
             "remux" in lowered
             or "post-process" in lowered
@@ -512,9 +539,9 @@ class DownloadWorker(QObject):
             or "[movefiles]" in lowered
             or "deleting original file" in lowered
         ):
-            return "Finalizing..."
+            return "Finalisation…"
         if line.startswith("[download]"):
-            return "Downloading..."
+            return "Téléchargement en cours…"
         return None
 
     @staticmethod
@@ -523,7 +550,7 @@ class DownloadWorker(QObject):
         error_output: deque[str],
         recent_output: deque[str],
     ) -> str:
-        message = f"yt-dlp exited with status {return_code}."
+        message = f"yt-dlp s’est terminé avec le code {return_code}."
         context = list(dict.fromkeys([*error_output, *recent_output]))
         if context:
             message = f"{message}\n\n" + "\n".join(context)
@@ -549,7 +576,7 @@ class DownloadVideoDialog(QDialog):
 
     def __init__(self, parent=None, ffmpeg_path: str | None = None, *, settings=None) -> None:  # noqa: ANN001
         super().__init__(parent)
-        self.setWindowTitle("Download Video")
+        self.setWindowTitle("Télécharger une vidéo")
         self.setModal(False)
         self.resize(580, 390)
         self._ffmpeg_path = ffmpeg_path
@@ -568,26 +595,30 @@ class DownloadVideoDialog(QDialog):
         form.setVerticalSpacing(10)
 
         self.url_edit = QLineEdit()
-        self.url_edit.setPlaceholderText("https://...")
-        form.addRow("URL", self.url_edit)
+        self.url_edit.setPlaceholderText("https://…")
+        self.url_edit.setAccessibleName("Adresse Web de la vidéo")
+        form.addRow("URL de la vidéo", self.url_edit)
 
         self.quality_combo = QComboBox()
-        self.quality_combo.addItems(list(QUALITY_FORMATS.keys()))
-        form.addRow("Quality", self.quality_combo)
+        for quality in QUALITY_FORMATS:
+            self.quality_combo.addItem(QUALITY_LABELS[quality], quality)
+        self.quality_combo.setAccessibleName("Qualité de téléchargement")
+        form.addRow("Qualité", self.quality_combo)
 
         folder_row = QHBoxLayout()
         self.folder_edit = QLineEdit(str(self._default_output_folder()))
         self.folder_edit.setReadOnly(True)
-        self.folder_btn = QPushButton("Choose...")
+        self.folder_edit.setAccessibleName("Dossier de destination")
+        self.folder_btn = QPushButton("Choisir…")
         self.folder_btn.clicked.connect(self._choose_folder)
         folder_row.addWidget(self.folder_edit, stretch=1)
         folder_row.addWidget(self.folder_btn)
-        form.addRow("Output folder", folder_row)
+        form.addRow("Dossier de destination", folder_row)
         root.addLayout(form)
 
-        self.advanced_btn = QPushButton("Advanced options ▸")
+        self.advanced_btn = QPushButton("Options avancées ▸")
         self.advanced_btn.setCheckable(True)
-        self.advanced_btn.setAccessibleName("Show advanced download options")
+        self.advanced_btn.setAccessibleName("Afficher les options avancées de téléchargement")
         self.advanced_options = QWidget(self)
         self.advanced_options.setObjectName("AdvancedDownloadOptions")
         self.advanced_options.hide()
@@ -597,34 +628,36 @@ class DownloadVideoDialog(QDialog):
         advanced_form.setVerticalSpacing(8)
 
         self.auth_combo = QComboBox()
-        self.auth_combo.addItems(AUTH_MODES)
-        self.auth_combo.setAccessibleName("Sign-in mode")
-        advanced_form.addRow("Sign-in", self.auth_combo)
+        for mode in AUTH_MODES:
+            self.auth_combo.addItem(AUTH_MODE_LABELS[mode], mode)
+        self.auth_combo.setAccessibleName("Mode d’authentification")
+        advanced_form.addRow("Authentification", self.auth_combo)
         self.browser_combo = QComboBox()
-        self.browser_combo.addItem("Choose a browser", "")
+        self.browser_combo.addItem("Choisir un navigateur", "")
         for browser in SUPPORTED_BROWSERS:
-            self.browser_combo.addItem(browser, browser)
+            self.browser_combo.addItem(browser.capitalize(), browser)
+        self.browser_combo.setAccessibleName("Navigateur")
         self.profile_edit = QLineEdit()
-        self.profile_edit.setPlaceholderText("Profile (optional)")
-        self.browser_label = QLabel("Browser")
+        self.profile_edit.setPlaceholderText("Profil (facultatif)")
+        self.profile_edit.setAccessibleName("Profil du navigateur")
+        self.browser_label = QLabel("Navigateur")
         self.browser_label.setBuddy(self.browser_combo)
-        self.profile_label = QLabel("Profile")
+        self.profile_label = QLabel("Profil")
         self.profile_label.setBuddy(self.profile_edit)
         advanced_form.addRow(self.browser_label, self.browser_combo)
         advanced_form.addRow(self.profile_label, self.profile_edit)
         self.cookie_edit = QLineEdit()
         self.cookie_edit.setReadOnly(True)
-        self.cookie_btn = QPushButton("Choose...")
+        self.cookie_edit.setAccessibleName("Fichier de cookies")
+        self.cookie_btn = QPushButton("Choisir…")
         self.cookie_btn.clicked.connect(self._choose_cookie_file)
-        self.cookie_label = QLabel("Cookie file")
+        self.cookie_label = QLabel("Fichier de cookies")
         self.cookie_label.setBuddy(self.cookie_edit)
         self.cookie_row = QHBoxLayout()
         self.cookie_row.addWidget(self.cookie_edit, stretch=1)
         self.cookie_row.addWidget(self.cookie_btn)
         advanced_form.addRow(self.cookie_label, self.cookie_row)
-        for widget, name in ((self.browser_combo, "Browser"), (self.profile_edit, "Browser profile"),
-                             (self.cookie_edit, "Cookie file"), (self.cookie_btn, "Choose cookie file")):
-            widget.setAccessibleName(name)
+        self.cookie_btn.setAccessibleName("Choisir un fichier de cookies")
         self.auth_hint = QLabel()
         self.auth_hint.setWordWrap(True)
         advanced_form.addRow(self.auth_hint)
@@ -634,7 +667,7 @@ class DownloadVideoDialog(QDialog):
         self.advanced_btn.toggled.connect(self._advanced_options_toggled)
         root.addWidget(self.advanced_btn)
         root.addWidget(self.advanced_options)
-        if self.auth_combo.currentText() != "None":
+        if self.auth_combo.currentData() != "None":
             self.advanced_btn.setChecked(True)
 
         self.progress_bar = QProgressBar()
@@ -642,17 +675,17 @@ class DownloadVideoDialog(QDialog):
         self.progress_bar.setValue(0)
         root.addWidget(self.progress_bar)
 
-        self.status_label = QLabel("Ready")
+        self.status_label = QLabel("Prêt")
         self.status_label.setObjectName("Muted")
         self.status_label.setWordWrap(True)
         root.addWidget(self.status_label)
 
-        self.details_btn = QPushButton("Details")
+        self.details_btn = QPushButton("Détails")
         self.details_btn.setCheckable(True)
-        self.details_btn.setAccessibleName("Show download details")
+        self.details_btn.setAccessibleName("Afficher les détails du téléchargement")
         self.details_edit = QPlainTextEdit()
         self.details_edit.setReadOnly(True)
-        self.details_edit.setAccessibleName("Download details")
+        self.details_edit.setAccessibleName("Détails du téléchargement")
         self.details_edit.setPlainText(CONFIG_NOTE)
         self.details_edit.hide()
         self.details_btn.toggled.connect(self.details_edit.setVisible)
@@ -661,10 +694,10 @@ class DownloadVideoDialog(QDialog):
 
         btn_row = QHBoxLayout()
         btn_row.addStretch(1)
-        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn = QPushButton("Annuler")
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._cancel_download)
-        self.download_btn = QPushButton("Download")
+        self.download_btn = QPushButton("Télécharger")
         self.download_btn.setObjectName("PrimaryButton")
         self.download_btn.clicked.connect(self._start_download)
         btn_row.addWidget(self.cancel_btn)
@@ -673,10 +706,10 @@ class DownloadVideoDialog(QDialog):
 
     def _advanced_options_toggled(self, expanded: bool) -> None:
         self.advanced_options.setVisible(expanded)
-        self.advanced_btn.setText("Advanced options ▾" if expanded else "Advanced options ▸")
+        self.advanced_btn.setText("Options avancées ▾" if expanded else "Options avancées ▸")
 
     def _auth_values(self) -> dict:
-        return dict(auth_mode=self.auth_combo.currentText(), browser=self.browser_combo.currentData(),
+        return dict(auth_mode=self.auth_combo.currentData(), browser=self.browser_combo.currentData(),
                     browser_profile=self.profile_edit.text(), cookie_file=self.cookie_edit.text())
 
     def _restore_auth(self) -> None:
@@ -691,7 +724,7 @@ class DownloadVideoDialog(QDialog):
                     or any(ord(c) < 32 for c in cookie)):
                 return
             browser_specification(browser or "firefox", profile)  # Syntax only; no cookie access.
-            self.auth_combo.setCurrentText(mode)
+            self.auth_combo.setCurrentIndex(self.auth_combo.findData(mode))
             self.browser_combo.setCurrentIndex(max(0, self.browser_combo.findData(browser)))
             self.profile_edit.setText(profile.strip())
             self.cookie_edit.setText(cookie)
@@ -699,7 +732,7 @@ class DownloadVideoDialog(QDialog):
             pass  # Malformed preferences always leave None/empty defaults.
 
     def _auth_changed(self) -> None:
-        mode = self.auth_combo.currentText()
+        mode = self.auth_combo.currentData()
         enabled = not hasattr(self, "download_btn") or self.download_btn.isEnabled()
         for widget in (self.browser_label, self.browser_combo, self.profile_label, self.profile_edit):
             widget.setVisible(mode == "Browser cookies")
@@ -707,12 +740,14 @@ class DownloadVideoDialog(QDialog):
         for widget in (self.cookie_label, self.cookie_edit, self.cookie_btn):
             widget.setVisible(mode == "Cookie file")
             widget.setEnabled(mode == "Cookie file" and enabled)
-        self.auth_hint.setText({"None": "No sign-in. Public videos only.",
-                               "Browser cookies": "yt-dlp will use your signed-in session from this browser for this download.",
-                               "Cookie file": "yt-dlp will use the cookies in this file and may update it."}[mode])
+        self.auth_hint.setText({
+            "None": "Aucune authentification. Vidéos publiques uniquement.",
+            "Browser cookies": "yt-dlp utilisera la session ouverte dans ce navigateur pour ce téléchargement.",
+            "Cookie file": "yt-dlp utilisera les cookies de ce fichier et pourra le mettre à jour.",
+        }[mode])
 
     def _choose_cookie_file(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Choose Cookie File", self.cookie_edit.text())
+        path, _ = QFileDialog.getOpenFileName(self, "Choisir un fichier de cookies", self.cookie_edit.text())
         if path:
             self.cookie_edit.setText(path)
 
@@ -743,7 +778,7 @@ class DownloadVideoDialog(QDialog):
     def _choose_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(
             self,
-            "Choose Output Folder",
+            "Choisir le dossier de destination",
             self.folder_edit.text(),
         )
         if folder:
@@ -755,7 +790,7 @@ class DownloadVideoDialog(QDialog):
         auth = self._auth_values()
         self._redaction_literals = (auth["cookie_file"], auth["browser_profile"])
         try:
-            cmd = build_download_command(["yt-dlp"], url=url, quality=self.quality_combo.currentText(),
+            cmd = build_download_command(["yt-dlp"], url=url, quality=self.quality_combo.currentData(),
                                          output_folder=output_folder, **auth)
             if auth["auth_mode"] == "Browser cookies":
                 auth["browser_profile"] = auth["browser_profile"].strip()
@@ -764,14 +799,14 @@ class DownloadVideoDialog(QDialog):
                 auth["cookie_file"] = cmd[cmd.index("--cookies") + 1]
                 self.cookie_edit.setText(auth["cookie_file"])
         except DownloadInputError as exc:
-            QMessageBox.warning(self, "Download input", str(exc))
+            _show_warning(self, "Entrée de téléchargement invalide", str(exc))
             return
         if self._settings is not None:
             for key, value in auth.items():
                 self._settings.setValue("downloader/" + key, value)
         self.details_edit.clear()  # The worker supplies the config note with its diagnostics.
         self.progress_bar.setValue(0)
-        self.status_label.setText("Starting download...")
+        self.status_label.setText("Démarrage du téléchargement…")
         self.download_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
         self.url_edit.setEnabled(False)
@@ -784,7 +819,7 @@ class DownloadVideoDialog(QDialog):
         thread = QThread(self)
         worker = DownloadWorker(
             url,
-            self.quality_combo.currentText(),
+            self.quality_combo.currentData(),
             output_folder,
             self._ffmpeg_path,
             **auth, extra_literals=self._redaction_literals,
@@ -809,7 +844,7 @@ class DownloadVideoDialog(QDialog):
 
     def _cancel_download(self) -> None:
         if self._worker is not None:
-            self.status_label.setText("Cancelling...")
+            self.status_label.setText("Annulation en cours…")
             self._worker.cancel()
 
     def _download_finished(self, path: Path) -> None:
@@ -819,12 +854,12 @@ class DownloadVideoDialog(QDialog):
     def _download_failed(self, message: str) -> None:
         # The worker failed signal carries only fixed, input-free Cove copy.
         self.status_label.setText(message)
-        QMessageBox.warning(self, "Download failed", message)
+        _show_warning(self, "Échec du téléchargement", message)
         if self._thread is None:
             self._reset_controls()
 
     def _download_cancelled(self) -> None:
-        self.status_label.setText("Cancelled")
+        self.status_label.setText("Téléchargement annulé")
         if self._thread is None:
             self._reset_controls()
 

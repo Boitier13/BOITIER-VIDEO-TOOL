@@ -121,9 +121,9 @@ def added_audio_volume_badge(audio: AddedAudio) -> str | None:
     """The badge text for one added-audio item, or None when it is at its
     default state. An explicit mute wins over the stored volume, which is
     what keeps `volume == 0.0` (``"0%"``) readable as a distinct state from
-    an actual mute (``"Muted"``)."""
+    an actual mute (``"Muet"``)."""
     if audio.muted:
-        return "Muted"
+        return "Muet"
     if abs(audio.volume - 1.0) > VOLUME_BADGE_EPS:
         return f"{int(round(audio.volume * 100))}%"
     return None
@@ -559,7 +559,7 @@ class TimelineWidget(QWidget):
             f = p.font(); f.setItalic(True); p.setFont(f)
             p.drawText(
                 vr, Qt.AlignCenter,
-                "Drag and drop video or image clips here",
+                "Déposez des clips vidéo ou image ici",
             )
             f.setItalic(False); p.setFont(f)
             return
@@ -722,8 +722,8 @@ class TimelineWidget(QWidget):
                 p.fillRect(r_vis, QColor("#0a1013"))
                 p.setPen(theme.C_TEXT_3)
                 label = (
-                    "(audio deleted — chain chip to restore)"
-                    if c.audio_removed else "no audio"
+                    "(audio retiré — cliquez sur le maillon pour le restaurer)"
+                    if c.audio_removed else "aucun audio"
                 )
                 p.drawText(r_vis, Qt.AlignCenter, label)
                 continue
@@ -762,7 +762,8 @@ class TimelineWidget(QWidget):
             f = p.font(); f.setItalic(True); p.setFont(f)
             p.drawText(
                 ar, Qt.AlignCenter,
-                f"Drag audio here for Audio Track {lane + 1} (sound effects, music, etc.)",
+                f"Déposez un fichier audio ici pour la piste {lane + 1} "
+                "(effets sonores, musique, etc.)",
             )
             f.setItalic(False); p.setFont(f)
             return
@@ -1691,14 +1692,15 @@ class TimelineWidget(QWidget):
                     clicked_clip = c
                     break
         menu = QMenu(self)
+        delete_region_action = crop_region_action = export_region_action = None
         if has_selection:
-            menu.addAction("Delete Selected Region")
-            menu.addAction("Crop to Selected Region")
-            menu.addAction("Export Selected Region…")
+            delete_region_action = menu.addAction("Supprimer la zone sélectionnée")
+            crop_region_action = menu.addAction("Recadrer la zone sélectionnée")
+            export_region_action = menu.addAction("Exporter la zone sélectionnée…")
         else:
-            menu.addAction("(no region selected)").setEnabled(False)
+            menu.addAction("(aucune zone sélectionnée)").setEnabled(False)
         menu.addSeparator()
-        menu.addAction("Split at Playhead")
+        split_action = menu.addAction("Scinder à la tête de lecture")
         replace_action = None
         remove_this_action = None
         remove_all_action = None
@@ -1715,31 +1717,31 @@ class TimelineWidget(QWidget):
             menu.addSeparator()
             # Zero-drag repositioning: the way back from a leading gap left
             # by head-trimming, without dragging across a long sequence.
-            move_start_action = menu.addAction("Move to Start")
-            move_playhead_action = menu.addAction("Move to Playhead")
+            move_start_action = menu.addAction("Déplacer au début")
+            move_playhead_action = menu.addAction("Déplacer à la tête de lecture")
             # Explicit gap cleanup on the clip that was actually right-clicked.
-            close_gap_action = menu.addAction("Close Gap Left")
+            close_gap_action = menu.addAction("Fermer le vide à gauche")
             # Distinct from the plain delete on the Delete key, which leaves
             # the vacated span behind as a gap.
-            ripple_delete_action = menu.addAction("Ripple Delete")
-            clip_volume_action = menu.addAction("Volume...")
+            ripple_delete_action = menu.addAction("Supprimer et refermer l’espace")
+            clip_volume_action = menu.addAction("Volume du clip…")
         if clicked_audio is not None:
             menu.addSeparator()
-            replace_action = menu.addAction("Replace original audio")
+            replace_action = menu.addAction("Remplacer l’audio d’origine")
             replace_action.setCheckable(True)
             replace_action.setChecked(self._added_audio_replace)
-            audio_volume_action = menu.addAction("Volume...")
+            audio_volume_action = menu.addAction("Volume…")
             # Mute is a separate override from the stored volume, so it reads
             # as its own toggle rather than a "0%" entry in the volume dialog.
             audio_mute_action = menu.addAction(
-                "Unmute Audio" if clicked_audio.muted else "Mute Audio",
+                "Rétablir le son" if clicked_audio.muted else "Couper le son",
             )
-            remove_this_action = menu.addAction("Remove This Audio Clip")
+            remove_this_action = menu.addAction("Supprimer ce clip audio")
             if len(self._added_audios) > 1:
-                remove_all_action = menu.addAction("Remove All Added Audio")
+                remove_all_action = menu.addAction("Supprimer tout l’audio ajouté")
         if clicked_lane is not None:
             menu.addSeparator()
-            add_lane_action = menu.addAction("Add Audio Track")
+            add_lane_action = menu.addAction("Ajouter une piste audio")
             # Can remove a lane only when it's empty and isn't the base lane.
             can_remove = (
                 clicked_lane > 0
@@ -1748,13 +1750,12 @@ class TimelineWidget(QWidget):
             )
             if can_remove:
                 remove_lane_action = menu.addAction(
-                    f"Remove Audio Track {clicked_lane + 1}",
+                    f"Supprimer la piste audio {clicked_lane + 1}",
                 )
         chosen = menu.exec(global_pos)
         if not chosen:
             return
-        text = chosen.text()
-        if text == "Split at Playhead":
+        if chosen is split_action:
             self.splitAtPlayheadRequested.emit()
             return
         if move_start_action is not None and chosen is move_start_action:
@@ -1796,13 +1797,11 @@ class TimelineWidget(QWidget):
             self._added_audio_replace = replace_action.isChecked()
             self.addedAudioReplaceToggled.emit(self._added_audio_replace)
             return
-        if not has_selection:
-            return
-        if text.startswith("Delete"):
+        if chosen is delete_region_action:
             self.regionDeleteRequested.emit(self._sel_start, self._sel_end)
-        elif text.startswith("Crop"):
+        elif chosen is crop_region_action:
             self.regionCropRequested.emit(self._sel_start, self._sel_end)
-        elif text.startswith("Export"):
+        elif chosen is export_region_action:
             self.regionExportRequested.emit(self._sel_start, self._sel_end)
 
     # ---- drag & drop of media -----------------------------------------

@@ -1,39 +1,39 @@
-; Inno Setup script for Cove Video Editor (Windows)
+; Inno Setup script for BOITIER VIDEO TOOL (Windows)
 ; Invoked from build.ps1 via:
-;   iscc /DAppVersion=X.Y.Z /DSourceDir=<abs dist\cove-video-editor> \
-;        /DOutputDir=<abs release> /DIconFile=<abs cove_icon.ico> installer.iss
+;   iscc /DAppVersion=X.Y.Z /DSourceDir=<abs dist\boitier-video-tool> \
+;        /DOutputDir=<abs release> /DIconFile=<abs boitier_icon.ico> installer.iss
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\dist\cove-video-editor"
+  #define SourceDir "..\dist\boitier-video-tool"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\release"
 #endif
 #ifndef IconFile
-  #define IconFile "..\cove_icon.ico"
+  #define IconFile "..\boitier_icon.ico"
 #endif
 
 [Setup]
-AppId={{B14D2A8C-71A6-4A9E-B7C6-2F1E4E77D3AA}
-AppName=Cove Video Editor
+AppId={{A38CD8A1-2C3E-44A1-89C4-2A9485D32E18}
+AppName=BOITIER VIDEO TOOL
 AppVersion={#AppVersion}
-AppPublisher=Cove
-AppPublisherURL=https://github.com/Sin213/cove-video-editor
-AppSupportURL=https://github.com/Sin213/cove-video-editor/issues
-AppUpdatesURL=https://github.com/Sin213/cove-video-editor/releases
-DefaultDirName={autopf}\Cove Video Editor
-DefaultGroupName=Cove Video Editor
+AppPublisher=BOITIER VIDEO TOOL contributors
+AppPublisherURL=https://github.com/Boitier13/BOITIER-VIDEO-TOOL
+AppSupportURL=https://github.com/Boitier13/BOITIER-VIDEO-TOOL/issues
+AppUpdatesURL=https://github.com/Boitier13/BOITIER-VIDEO-TOOL/releases
+DefaultDirName={autopf}\BOITIER VIDEO TOOL
+DefaultGroupName=BOITIER VIDEO TOOL
 DisableProgramGroupPage=yes
-UninstallDisplayIcon={app}\cove-video-editor.exe
+UninstallDisplayIcon={app}\boitier-video-tool.exe
 Compression=lzma2/max
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
 OutputDir={#OutputDir}
-OutputBaseFilename=cove-video-editor-{#AppVersion}-Setup
+OutputBaseFilename=boitier-video-tool-{#AppVersion}-Setup
 SetupIconFile={#IconFile}
 WizardStyle=modern
 PrivilegesRequired=lowest
@@ -49,9 +49,9 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Cove Video Editor"; Filename: "{app}\cove-video-editor.exe"
-Name: "{group}\Uninstall Cove Video Editor"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Cove Video Editor"; Filename: "{app}\cove-video-editor.exe"; Tasks: desktopicon
+Name: "{group}\BOITIER VIDEO TOOL"; Filename: "{app}\boitier-video-tool.exe"
+Name: "{group}\Uninstall BOITIER VIDEO TOOL"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\BOITIER VIDEO TOOL"; Filename: "{app}\boitier-video-tool.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\cove-video-editor.exe"; Description: "Launch Cove Video Editor"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\boitier-video-tool.exe"; Description: "Launch BOITIER VIDEO TOOL"; Flags: nowait postinstall skipifsilent

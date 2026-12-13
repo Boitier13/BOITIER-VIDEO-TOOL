@@ -44,14 +44,14 @@ def _find_binary(name: str) -> str | None:
 def require_ffmpeg() -> str:
     path = _find_binary("ffmpeg")
     if not path:
-        raise FFmpegMissingError("ffmpeg not found")
+        raise FFmpegMissingError("ffmpeg introuvable")
     return path
 
 
 def require_ffprobe() -> str:
     path = _find_binary("ffprobe")
     if not path:
-        raise FFmpegMissingError("ffprobe not found")
+        raise FFmpegMissingError("ffprobe introuvable")
     return path
 
 
@@ -77,7 +77,7 @@ def probe(video: Path) -> VideoInfo:
     streams = data.get("streams", [])
     v = next((s for s in streams if s.get("codec_type") == "video"), None)
     if v is None:
-        raise RuntimeError("no video stream")
+        raise RuntimeError("Aucune piste vidéo trouvée.")
     has_audio = any(s.get("codec_type") == "audio" for s in streams)
     duration = float(data["format"]["duration"])
     num, den = v["r_frame_rate"].split("/")
@@ -155,14 +155,14 @@ ENCODER_PREF_DEFAULT = "auto"
 
 # UI labels, in display order. Index order matches ENCODER_PREFS.
 ENCODER_OPTIONS = [
-    "Automatic (GPU if available)",
-    "CPU (x264 / x265)",
-    "NVIDIA GPU (NVENC)",
-    "AMD GPU (AMF)",
+    "Automatique (GPU si disponible)",
+    "Processeur (x264 / x265)",
+    "GPU NVIDIA (NVENC)",
+    "GPU AMD (AMF)",
 ]
 ENCODER_KEY_MAP = dict(zip(ENCODER_OPTIONS, ENCODER_PREFS))
 
-# NVENC / AMF encoder names Cove can select, per family.
+# NVENC / AMF encoder names BOITIER can select, per family.
 NVENC_ENCODERS = ("h264_nvenc", "hevc_nvenc")
 AMF_ENCODERS = ("h264_amf", "hevc_amf")
 # Every hardware encoder worth probing, in probe order.

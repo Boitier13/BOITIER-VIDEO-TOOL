@@ -665,15 +665,15 @@ class GapToolContextMenuTests(unittest.TestCase):
     def test_f1_clip_menu_offers_the_2a_and_2c_actions_together(self) -> None:
         labels = self._open_on_clip("B")
 
-        for wanted in ("Move to Start", "Move to Playhead", "Volume...",
-                       "Close Gap Left", "Ripple Delete"):
+        for wanted in ("Déplacer au début", "Déplacer à la tête de lecture", "Volume…",
+                       "Fermer le vide à gauche", "Supprimer et refermer l’espace"):
             self.assertIn(wanted, labels)
 
     def test_f2_close_gap_dispatches_the_right_clicked_clip(self) -> None:
         # A stale selection must not hijack the action.
         self.w.select_clip(_by_name(self.clips, "A").id)
 
-        self._open_on_clip("C", choose="Close Gap Left")
+        self._open_on_clip("C", choose="Fermer le vide à gauche")
 
         self.assertEqual(self.emitted_gap, [_by_name(self.clips, "C").id])
         self.assertEqual(self.emitted_ripple, [])
@@ -681,13 +681,13 @@ class GapToolContextMenuTests(unittest.TestCase):
     def test_f3_ripple_delete_dispatches_the_right_clicked_clip(self) -> None:
         self.w.select_clip(_by_name(self.clips, "A").id)
 
-        self._open_on_clip("B", choose="Ripple Delete")
+        self._open_on_clip("B", choose="Supprimer et refermer l’espace")
 
         self.assertEqual(self.emitted_ripple, [_by_name(self.clips, "B").id])
         self.assertEqual(self.emitted_gap, [])
 
     def test_f4_move_to_start_still_dispatches(self) -> None:
-        self._open_on_clip("B", choose="Move to Start")
+        self._open_on_clip("B", choose="Déplacer au début")
 
         self.assertEqual(self.emitted_start, [_by_name(self.clips, "B").id])
 
@@ -697,9 +697,9 @@ class GapToolContextMenuTests(unittest.TestCase):
 
         self.w._show_context_menu(pos, pos)
 
-        self.assertNotIn("Close Gap Left", _MenuProbe.labels)
-        self.assertNotIn("Ripple Delete", _MenuProbe.labels)
-        self.assertIn("Remove This Audio Clip", _MenuProbe.labels)
+        self.assertNotIn("Fermer le vide à gauche", _MenuProbe.labels)
+        self.assertNotIn("Supprimer et refermer l’espace", _MenuProbe.labels)
+        self.assertIn("Supprimer ce clip audio", _MenuProbe.labels)
 
 
 if __name__ == "__main__":

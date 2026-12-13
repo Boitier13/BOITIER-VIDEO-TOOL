@@ -117,7 +117,7 @@ _CROP_EPS = 1e-6
 #: Frame dimensions. Zero is legitimate and load-bearing - `_import_paths`
 #: builds audio assets with `width=0, height=0, fps=0.0`. The ceiling is
 #: the 16-bit dimension field that container and codec headers use, which
-#: is the real limit on anything Cove can import, and it still admits 8K
+#: is the real limit on anything BOITIER can import, and it still admits 8K
 #: sources several times over. These reach `VideoView.set_native_size`
 #: and the crop pixel maths.
 MAX_FRAME_DIMENSION = 65535
@@ -233,6 +233,28 @@ class ProjectError(Exception):
     """
 
 
+def _what_fr(what: str) -> str:
+    """French wording for the project component named in validation errors."""
+    return {
+        "A project document": "Le document du projet",
+        "'assets'": "le champ « assets »",
+        "'clips'": "le champ « clips »",
+        "'added_audio'": "le champ « added_audio »",
+        "'audio_mix'": "le bloc audio_mix",
+        "An asset entry": "L’entrée de média",
+        "An asset": "Le média",
+        "A clip entry": "L’entrée de clip",
+        "A clip": "Le clip",
+        "Added audio": "l’audio ajouté",
+        "An added-audio entry": "l’entrée audio ajoutée",
+        "A subtitle entry": "l’entrée de sous-titre",
+        "A subtitle": "Le sous-titre",
+        "clip": "clip",
+        "added-audio": "audio ajouté",
+        "subtitle": "sous-titre",
+    }.get(what, what)
+
+
 @dataclass(slots=True)
 class ProjectState:
     """A complete candidate session, built from real model objects.
@@ -269,43 +291,43 @@ def _unique_ids(items: list, what: str) -> None:
     seen: set[str] = set()
     for item in items:
         if item.id in seen:
-            raise ProjectError(f"Duplicate {what} id '{item.id}'.")
+            raise ProjectError(f"Identifiant de {_what_fr(what)} en double : « {item.id} ».")
         seen.add(item.id)
 
 
 def _mapping(node: object, what: str) -> dict:
     if not isinstance(node, dict):
-        raise ProjectError(f"{what} must be a JSON object.")
+        raise ProjectError(f"{_what_fr(what)} doit être un objet JSON.")
     return node
 
 
 def _list(node: object, what: str) -> list:
     if not isinstance(node, list):
-        raise ProjectError(f"{what} must be a JSON array.")
+        raise ProjectError(f"{_what_fr(what)} doit être un tableau JSON.")
     if len(node) > MAX_COLLECTION_ITEMS:
         raise ProjectError(
-            f"{what} holds {len(node)} entries, more than the supported "
-            f"maximum of {MAX_COLLECTION_ITEMS}.")
+            f"{_what_fr(what)} contient {len(node)} entrées; le maximum "
+            f"autorisé est de {MAX_COLLECTION_ITEMS}.")
     return node
 
 
 def _num(node: dict, key: str, what: str, default: float | None = None) -> float:
     if key not in node:
         if default is None:
-            raise ProjectError(f"{what} is missing '{key}'.")
+            raise ProjectError(f"Le champ « {key} » est absent de {_what_fr(what)}.")
         return default
     v = node[key]
     # `bool` is an `int` in Python; a true/false where a number belongs is
     # a malformed document, not a 1.
     if isinstance(v, bool) or not isinstance(v, (int, float)):
-        raise ProjectError(f"{what} field '{key}' must be a number.")
+        raise ProjectError(f"Le champ « {key} » de {_what_fr(what)} doit être un nombre.")
     # `json.loads` accepts the NaN / Infinity literals. An infinite
     # timeline position survives every type check and only fails later,
     # when timeline geometry converts it to an int - long after the
     # previous session has been replaced. Reject it here, inside the
     # transactional boundary.
     if not math.isfinite(v):
-        raise ProjectError(f"{what} field '{key}' must be a finite number.")
+        raise ProjectError(f"Le champ « {key} » de {_what_fr(what)} doit être un nombre fini.")
     return float(v)
 
 
@@ -320,8 +342,8 @@ def _ranged_num(node: dict, key: str, what: str, default: float | None,
     v = _num(node, key, what, default)
     if not (lo <= v <= hi):
         raise ProjectError(
-            f"{what} field '{key}' is outside the supported range "
-            f"({v} is not between {lo} and {hi}).")
+            f"Le champ « {key} » de {_what_fr(what)} est hors de la plage "
+            f"autorisée ({v} n’est pas compris entre {lo} et {hi}).")
     return v
 
 
@@ -331,8 +353,8 @@ def _ranged_int(node: dict, key: str, what: str, default: int,
     v = _int(node, key, what, default)
     if not (lo <= v <= hi):
         raise ProjectError(
-            f"{what} field '{key}' is outside the supported range "
-            f"({v} is not between {lo} and {hi}).")
+            f"Le champ « {key} » de {_what_fr(what)} est hors de la plage "
+            f"autorisée ({v} n’est pas compris entre {lo} et {hi}).")
     return v
 
 
@@ -343,8 +365,8 @@ def _choice(node: dict, key: str, what: str, default: str,
     v = _str(node, key, what, default)
     if v not in allowed:
         raise ProjectError(
-            f"{what} field '{key}' must be one of "
-            f"{', '.join(allowed)} (got {v!r}).")
+            f"Le champ « {key} » de {_what_fr(what)} doit être l’une de ces "
+            f"valeurs : {', '.join(allowed)} (valeur reçue : {v!r}).")
     return v
 
 
@@ -359,8 +381,8 @@ def _quantized_num(node: dict, key: str, what: str, default: float,
     v = _ranged_num(node, key, what, default, lo, hi)
     if round(v, decimals) != v:
         raise ProjectError(
-            f"{what} field '{key}' has more precision than the control can "
-            f"hold ({v} needs more than {decimals} decimal places).")
+            f"Le champ « {key} » de {_what_fr(what)} contient trop de décimales "
+            f"pour le contrôle ({v} en nécessite plus de {decimals}).")
     return v
 
 
@@ -368,7 +390,8 @@ def _hex_color(node: dict, key: str, what: str, default: str) -> str:
     v = _str(node, key, what, default)
     if not _HEX_COLOR_RE.match(v):
         raise ProjectError(
-            f"{what} field '{key}' must be a #RRGGBB colour (got {v!r}).")
+            f"Le champ « {key} » de {_what_fr(what)} doit être une couleur "
+            f"au format #RRGGBB (valeur reçue : {v!r}).")
     return v
 
 
@@ -397,7 +420,7 @@ def _require_id(node: dict, what: str) -> str:
     """
     v = _str(node, "id", what)
     if not v:
-        raise ProjectError(f"{what} field 'id' must not be empty.")
+        raise ProjectError(f"Le champ « id » de {_what_fr(what)} ne doit pas être vide.")
     return v
 
 
@@ -416,8 +439,8 @@ def _check_source_range(what: str, src_start: float, src_end: float,
     """
     if src_start > src_end:
         raise ProjectError(
-            f"{what} source range is inverted "
-            f"(src_start {src_start} is after src_end {src_end}).")
+            f"La plage source de {_what_fr(what)} est inversée "
+            f"(src_start {src_start} est après src_end {src_end}).")
     # `__post_init__` reads `src_end <= 0` as "use the whole media" and
     # rewrites it. That is right for a freshly constructed clip and wrong
     # for a stored one: the project would load as a different edit than
@@ -425,13 +448,13 @@ def _check_source_range(what: str, src_start: float, src_end: float,
     # it - which the probe-failure path really does produce.
     if src_end <= 0.0 < media_duration:
         raise ProjectError(
-            f"{what} has an empty source range (src_end {src_end}) but its "
-            f"media is {media_duration} seconds long; loading it would "
-            f"silently expand the range to the whole medium.")
+            f"La plage source de {_what_fr(what)} est vide (src_end {src_end}), "
+            f"mais le média dure {media_duration} secondes; le chargement "
+            f"étendrait silencieusement la plage à tout le média.")
     if src_end > media_duration + _TIME_EPS:
         raise ProjectError(
-            f"{what} source range ends past its media "
-            f"(src_end {src_end} exceeds duration {media_duration}).")
+            f"La plage source de {_what_fr(what)} dépasse la durée du média "
+            f"(src_end {src_end} > {media_duration}).")
 
 
 def _speed(node: dict, what: str) -> float:
@@ -452,32 +475,32 @@ def _lane(node: dict, what: str) -> int:
 def _bool(node: dict, key: str, what: str, default: bool) -> bool:
     v = node.get(key, default)
     if not isinstance(v, bool):
-        raise ProjectError(f"{what} field '{key}' must be true or false.")
+        raise ProjectError(f"Le champ « {key} » de {_what_fr(what)} doit valoir vrai ou faux.")
     return v
 
 
 def _int(node: dict, key: str, what: str, default: int) -> int:
     v = node.get(key, default)
     if isinstance(v, bool) or not isinstance(v, int):
-        raise ProjectError(f"{what} field '{key}' must be an integer.")
+        raise ProjectError(f"Le champ « {key} » de {_what_fr(what)} doit être un entier.")
     return v
 
 
 def _str(node: dict, key: str, what: str, default: str | None = None) -> str:
     if key not in node:
         if default is None:
-            raise ProjectError(f"{what} is missing '{key}'.")
+            raise ProjectError(f"Le champ « {key} » est absent de {_what_fr(what)}.")
         return default
     v = node[key]
     if not isinstance(v, str):
-        raise ProjectError(f"{what} field '{key}' must be a string.")
+        raise ProjectError(f"Le champ « {key} » de {_what_fr(what)} doit être une chaîne de caractères.")
     return v
 
 
 def _path(node: dict, key: str, what: str) -> Path:
     raw = _str(node, key, what)
     if not raw:
-        raise ProjectError(f"{what} field '{key}' must not be empty.")
+        raise ProjectError(f"Le champ « {key} » de {_what_fr(what)} ne doit pas être vide.")
     return Path(raw)
 
 
@@ -486,13 +509,13 @@ def _crop_rect(node: dict, what: str) -> tuple[float, float, float, float] | Non
     if v is None:
         return None
     if not isinstance(v, list) or len(v) != 4:
-        raise ProjectError(f"{what} field 'crop_rect' must be four numbers.")
+        raise ProjectError(f"Le champ « crop_rect » de {_what_fr(what)} doit contenir quatre nombres.")
     out = []
     for n in v:
         if (isinstance(n, bool) or not isinstance(n, (int, float))
                 or not math.isfinite(n)):
             raise ProjectError(
-                f"{what} field 'crop_rect' must be four finite numbers.")
+                f"Le champ « crop_rect » de {_what_fr(what)} doit contenir quatre nombres finis.")
         out.append(float(n))
     x, y, w, h = out
     # `Clip.crop_rect` documents a normalized rectangle inside the frame.
@@ -507,8 +530,8 @@ def _crop_rect(node: dict, what: str) -> tuple[float, float, float, float] | Non
         or x + w > 1.0 + _CROP_EPS or y + h > 1.0 + _CROP_EPS
     ):
         raise ProjectError(
-            f"{what} field 'crop_rect' is not a normalized rectangle "
-            f"inside the frame: {tuple(out)}.")
+            f"Le champ « crop_rect » de {_what_fr(what)} n’est pas un rectangle "
+            f"normalisé à l’intérieur de l’image : {tuple(out)}.")
     return (x, y, w, h)
 
 
@@ -610,16 +633,16 @@ def deserialize_project(doc: object) -> ProjectState:
     root = _mapping(doc, "A project document")
     if root.get("format") != FORMAT:
         raise ProjectError(
-            "This file is not a Cove Video Editor project.")
+            "Ce fichier n’est pas un projet BOITIER VIDEO TOOL.")
     if "version" not in root:
-        raise ProjectError("This project has no schema version.")
+        raise ProjectError("Ce projet ne contient pas de version de schéma.")
     version = root["version"]
     if isinstance(version, bool) or not isinstance(version, int):
-        raise ProjectError("This project has an invalid schema version.")
+        raise ProjectError("La version de schéma de ce projet est invalide.")
     if version != SCHEMA_VERSION:
         raise ProjectError(
-            f"This project was written by a different version of Cove "
-            f"(project schema {version}, supported {SCHEMA_VERSION}).")
+            f"Ce projet a été créé avec une autre version de BOITIER VIDEO TOOL "
+            f"(schéma du projet : {version}; schéma pris en charge : {SCHEMA_VERSION}).")
 
     assets: list[MediaAsset] = []
     by_id: dict[str, MediaAsset] = {}
@@ -644,7 +667,7 @@ def deserialize_project(doc: object) -> ProjectState:
         )
         asset.id = _require_id(node, "An asset")
         if asset.id in by_id:
-            raise ProjectError(f"Duplicate asset id '{asset.id}'.")
+            raise ProjectError(f"Identifiant de média en double : « {asset.id} ».")
         assets.append(asset)
         by_id[asset.id] = asset
 
@@ -655,13 +678,13 @@ def deserialize_project(doc: object) -> ProjectState:
         asset = by_id.get(asset_id)
         if asset is None:
             raise ProjectError(
-                f"A clip references media that is not in the project "
-                f"(asset '{asset_id}').")
+                f"Un clip référence un média absent du projet "
+                f"(identifiant du média : « {asset_id} »).")
         if asset.kind not in CLIP_ASSET_KINDS:
             raise ProjectError(
-                f"A clip references {asset.kind} media, which cannot sit on "
-                f"the video timeline (only {' and '.join(CLIP_ASSET_KINDS)} "
-                f"can).")
+                f"Un clip référence un média de type {asset.kind}, qui ne peut pas être "
+                f"placé sur la piste vidéo (seuls les types "
+                f"{' et '.join(CLIP_ASSET_KINDS)} sont acceptés).")
         # Read the source bounds and check them *before* constructing:
         # `Clip.__post_init__` rewrites `src_end <= 0`, so validating the
         # constructed object would inspect the value the model chose
@@ -747,8 +770,8 @@ def deserialize_project(doc: object) -> ProjectState:
     active_subs = [s for s in subs if s.active]
     if len(active_subs) > 1:
         raise ProjectError(
-            f"Only one subtitle can be active at a time "
-            f"({len(active_subs)} are marked active).")
+            f"Un seul sous-titre peut être actif à la fois "
+            f"({len(active_subs)} sont marqués comme actifs).")
 
     mix = _mapping(root.get("audio_mix", {}), "'audio_mix'")
     return ProjectState(
@@ -789,7 +812,7 @@ def validate_media(state: ProjectState) -> None:
     gone = missing_media(state)
     if gone:
         names = "\n".join(str(p) for p in gone)
-        raise ProjectError(f"Missing media files:\n{names}")
+        raise ProjectError(f"Fichiers multimédias introuvables :\n{names}")
 
 
 # --- file primitives ----------------------------------------------------
@@ -813,13 +836,13 @@ def read_project(path: Path) -> dict:
     try:
         raw = Path(path).read_bytes()
     except OSError as exc:
-        raise ProjectError(f"Could not read {path}: {exc}") from exc
+        raise ProjectError(f"Impossible de lire {path} : {exc}") from exc
     try:
         return json.loads(raw.decode("utf-8"))
     except UnicodeDecodeError as exc:
-        raise ProjectError(f"{path} is not a valid UTF-8 text file.") from exc
+        raise ProjectError(f"{path} n’est pas un fichier texte UTF-8 valide.") from exc
     except json.JSONDecodeError as exc:
-        raise ProjectError(f"{path} is not valid JSON: {exc}") from exc
+        raise ProjectError(f"{path} ne contient pas de JSON valide : {exc}") from exc
 
 
 def write_project(path: Path, doc: dict) -> None:
@@ -837,16 +860,16 @@ def write_project(path: Path, doc: dict) -> None:
         data = json.dumps(doc, indent=2, ensure_ascii=False,
                           allow_nan=False).encode("utf-8")
     except ValueError as exc:
-        raise ProjectError(f"Could not serialize the project: {exc}") from exc
+        raise ProjectError(f"Impossible de sérialiser le projet : {exc}") from exc
     saver = QSaveFile(str(path))
     if not saver.open(QIODevice.WriteOnly | QIODevice.Truncate):
         raise ProjectError(
-            f"Could not open {path} for writing: {saver.errorString()}")
+            f"Impossible d’ouvrir {path} en écriture : {saver.errorString()}")
     if saver.write(data) != len(data):
         saver.cancelWriting()
-        raise ProjectError(f"Could not write {path}: {saver.errorString()}")
+        raise ProjectError(f"Impossible d’écrire {path} : {saver.errorString()}")
     if not saver.commit():
-        raise ProjectError(f"Could not save {path}: {saver.errorString()}")
+        raise ProjectError(f"Impossible d’enregistrer {path} : {saver.errorString()}")
 
 
 def save_project(path: Path, state: ProjectState) -> None:

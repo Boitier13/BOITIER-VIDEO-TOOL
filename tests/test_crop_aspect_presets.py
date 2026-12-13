@@ -40,7 +40,7 @@ _app: QApplication | None = None
 TOL = 1e-6
 
 # The seven approved preset labels, in the order the selector shows them.
-PRESET_LABELS = [
+PRESET_KEYS = [
     "Free (Custom)",
     "16:9 (Landscape / YouTube)",
     "9:16 (TikTok / Reels / Shorts)",
@@ -49,11 +49,27 @@ PRESET_LABELS = [
     "4:3 (Standard / Classic)",
     "21:9 (Cinematic / Ultrawide)",
 ]
+PRESET_LABELS = [
+    "Libre (personnalisé)",
+    "16:9 (paysage / YouTube)",
+    "9:16 (TikTok / Reels / Shorts)",
+    "1:1 (carré / Instagram)",
+    "4:5 (portrait / réseaux sociaux)",
+    "4:3 (standard / classique)",
+    "21:9 (cinémascope / ultra-large)",
+]
 
 
 def setUpModule() -> None:
     global _app
     _app = QApplication.instance() or QApplication([])
+
+
+def _select_preset(window: MainWindow, key: str) -> None:
+    index = window.crop_aspect_combo.findData(key)
+    if index < 0:
+        raise AssertionError(f"Missing crop preset key: {key}")
+    window.crop_aspect_combo.setCurrentIndex(index)
 
 
 def _overlay(src_w: int, src_h: int) -> CropOverlay:
@@ -112,7 +128,7 @@ class _GeometryAsserts:
 
 class TestPresetRegistry(unittest.TestCase, _GeometryAsserts):
     def test_exact_seven_presets_in_order(self) -> None:
-        self.assertEqual(list(CROP_ASPECT_PRESETS.keys()), PRESET_LABELS)
+        self.assertEqual(list(CROP_ASPECT_PRESETS.keys()), PRESET_KEYS)
 
     def test_preset_ratio_values(self) -> None:
         expected = {
@@ -671,12 +687,13 @@ class TestCropControlWiring(unittest.TestCase, _GeometryAsserts):
 
     def test_h3_combo_defaults_to_free(self) -> None:
         w = _win()
-        self.assertEqual(w.crop_aspect_combo.currentText(), "Free (Custom)")
+        self.assertEqual(w.crop_aspect_combo.currentText(), "Libre (personnalisé)")
+        self.assertEqual(w.crop_aspect_combo.currentData(), "Free (Custom)")
         self.assertIsNone(w.crop_overlay.aspect_ratio_preset())
 
     def test_h4_fit_button_exists_and_is_labelled(self) -> None:
         w = _win()
-        self.assertEqual(w.crop_fit_btn.text(), "Fit to canvas")
+        self.assertEqual(w.crop_fit_btn.text(), "Ajuster au canevas")
 
     def test_h5_crop_controls_hidden_while_crop_is_off(self) -> None:
         w = _win()
@@ -702,7 +719,7 @@ class TestCropControlWiring(unittest.TestCase, _GeometryAsserts):
     def test_h7_selecting_a_preset_locks_and_fits_the_overlay(self) -> None:
         w = _win()
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText("9:16 (TikTok / Reels / Shorts)")
+        _select_preset(w, "9:16 (TikTok / Reels / Shorts)")
         self.assertAlmostEqual(
             w.crop_overlay.aspect_ratio_preset(), 9 / 16, places=12,
         )
@@ -713,7 +730,7 @@ class TestCropControlWiring(unittest.TestCase, _GeometryAsserts):
     def test_h7_preset_picks_up_the_selected_clip_aspect(self) -> None:
         w = _win(1080, 1920)
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText("16:9 (Landscape / YouTube)")
+        _select_preset(w, "16:9 (Landscape / YouTube)")
         self.assert_max_area_centered(
             w.crop_overlay.normalized_rect(), 1080, 1920, 16 / 9,
         )
@@ -721,7 +738,7 @@ class TestCropControlWiring(unittest.TestCase, _GeometryAsserts):
     def test_h8_fit_button_maximizes_the_locked_crop(self) -> None:
         w = _win()
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText("1:1 (Square / Instagram)")
+        _select_preset(w, "1:1 (Square / Instagram)")
         w.crop_overlay.set_normalized_rect(QRectF(0.3, 0.3, 0.2, 0.2))
         w.crop_fit_btn.click()
         self.assert_max_area_centered(
@@ -736,15 +753,15 @@ class TestCropControlWiring(unittest.TestCase, _GeometryAsserts):
         self.assertEqual(
             w.crop_overlay.normalized_rect(), QRectF(0.0, 0.0, 1.0, 1.0),
         )
-        self.assertEqual(w.crop_aspect_combo.currentText(), "Free (Custom)")
+        self.assertEqual(w.crop_aspect_combo.currentData(), "Free (Custom)")
         self.assertIsNone(w.crop_overlay.aspect_ratio_preset())
 
     def test_h9_reset_returns_combo_to_free_and_clears_the_overlay(self) -> None:
         w = _win()
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText("21:9 (Cinematic / Ultrawide)")
+        _select_preset(w, "21:9 (Cinematic / Ultrawide)")
         w.crop_reset_btn.click()
-        self.assertEqual(w.crop_aspect_combo.currentText(), "Free (Custom)")
+        self.assertEqual(w.crop_aspect_combo.currentData(), "Free (Custom)")
         self.assertIsNone(w.crop_overlay.aspect_ratio_preset())
         self.assertEqual(
             w.crop_overlay.normalized_rect(), QRectF(0.0, 0.0, 1.0, 1.0),
@@ -754,11 +771,11 @@ class TestCropControlWiring(unittest.TestCase, _GeometryAsserts):
         """The app re-syncs the source aspect first; that must not reset."""
         w = _win()
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText("1:1 (Square / Instagram)")
+        _select_preset(w, "1:1 (Square / Instagram)")
         edited = QRectF(0.05, 0.10, 0.30, 0.5333)
         w.crop_overlay.set_normalized_rect(edited)
         before = w.crop_overlay.normalized_rect()
-        w.crop_aspect_combo.setCurrentText("Free (Custom)")
+        _select_preset(w, "Free (Custom)")
         self.assertEqual(w.crop_overlay.normalized_rect(), before)
         self.assertIsNone(w.crop_overlay.aspect_ratio_preset())
 
@@ -772,7 +789,7 @@ class TestCropControlWiring(unittest.TestCase, _GeometryAsserts):
         """
         w = _win()
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText("1:1 (Square / Instagram)")
+        _select_preset(w, "1:1 (Square / Instagram)")
         edited = QRectF(0.05, 0.10, 0.30, 0.5333)
         w.crop_overlay.set_normalized_rect(edited)
         before = w.crop_overlay.normalized_rect()
@@ -786,7 +803,7 @@ class TestCropControlWiring(unittest.TestCase, _GeometryAsserts):
     def test_h6_an_unconfirmed_crop_is_discarded_by_a_toggle_cycle(self) -> None:
         w = _win()
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText("1:1 (Square / Instagram)")
+        _select_preset(w, "1:1 (Square / Instagram)")
         w.crop_overlay.set_normalized_rect(QRectF(0.05, 0.10, 0.30, 0.5333))
         w.crop_btn.setChecked(False)
         w.crop_btn.setChecked(True)
@@ -797,10 +814,10 @@ class TestCropControlWiring(unittest.TestCase, _GeometryAsserts):
 
     def test_h10_no_selected_clip_does_not_crash(self) -> None:
         w = _win(with_clip=False)
-        w.crop_aspect_combo.setCurrentText("4:5 (Portrait / Social)")
+        _select_preset(w, "4:5 (Portrait / Social)")
         w.crop_fit_btn.click()
         w.crop_reset_btn.click()
-        self.assertEqual(w.crop_aspect_combo.currentText(), "Free (Custom)")
+        self.assertEqual(w.crop_aspect_combo.currentData(), "Free (Custom)")
         self.assertIsNone(w.crop_overlay.aspect_ratio_preset())
 
     def test_crop_entry_on_an_uncropped_clip_starts_full_frame_free(self) -> None:
@@ -819,7 +836,7 @@ class TestCropControlWiring(unittest.TestCase, _GeometryAsserts):
             w.crop_overlay.normalized_rect(), QRectF(0.0, 0.0, 1.0, 1.0),
         )
         self.assertIsNone(w.crop_overlay.aspect_ratio_preset())
-        self.assertEqual(w.crop_aspect_combo.currentText(), "Free (Custom)")
+        self.assertEqual(w.crop_aspect_combo.currentData(), "Free (Custom)")
 
     def test_crop_entry_applies_the_committed_preset(self) -> None:
         """Retargeted by Tab 2I-C.
@@ -830,7 +847,7 @@ class TestCropControlWiring(unittest.TestCase, _GeometryAsserts):
         """
         w = _win()
         w.crop_aspect_combo.blockSignals(True)
-        w.crop_aspect_combo.setCurrentText("21:9 (Cinematic / Ultrawide)")
+        _select_preset(w, "21:9 (Cinematic / Ultrawide)")
         w.crop_aspect_combo.blockSignals(False)
         clip = w._clips[0]
         clip.crop_rect = (0.2, 0.0, 0.6, 1.0)
@@ -840,7 +857,7 @@ class TestCropControlWiring(unittest.TestCase, _GeometryAsserts):
             w.crop_overlay.aspect_ratio_preset(), 1.0, places=12,
         )
         self.assertEqual(
-            w.crop_aspect_combo.currentText(), "1:1 (Square / Instagram)",
+            w.crop_aspect_combo.currentData(), "1:1 (Square / Instagram)",
         )
         # The stored rectangle wins over the preset's centred default.
         self.assertEqual(
@@ -855,7 +872,7 @@ class TestExportCropPath(unittest.TestCase):
     def test_i_preset_feeds_the_existing_pixel_crop_helper(self) -> None:
         w = _win(1920, 1080)
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText("9:16 (TikTok / Reels / Shorts)")
+        _select_preset(w, "9:16 (TikTok / Reels / Shorts)")
 
         crop = w._crop_pixels()
         self.assertIsNotNone(crop, "a preset crop must reach the export path")

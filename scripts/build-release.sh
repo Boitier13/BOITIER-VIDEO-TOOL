@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build .AppImage and .deb for Cove Video Editor.
+# Build .AppImage and .deb for BOITIER VIDEO TOOL.
 #
 # Requires:
 #   - python3 (with pip)
@@ -7,7 +7,7 @@
 # Downloads static ffmpeg+ffprobe and yt-dlp builds automatically.
 #
 # Env vars:
-#   VERSION=2.1.0     # version tag used in artifact filenames
+#   VERSION=2.5.0     # version tag used in artifact filenames
 #   SKIP_DEB=1        # build only the AppImage (iteration shortcut)
 #
 # Output lands in release/.
@@ -16,9 +16,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-APP_NAME="cove-video-editor"
-DISPLAY_NAME="Cove Video Editor"
-VERSION="${VERSION:-1.0.0}"
+APP_NAME="boitier-video-tool"
+DISPLAY_NAME="BOITIER VIDEO TOOL"
+VERSION="${VERSION:-2.5.0}"
 ARCH="x86_64"
 DEB_ARCH="amd64"
 RELEASE_DIR="$ROOT/release"
@@ -26,7 +26,7 @@ DIST_DIR="$ROOT/dist"
 APPDIR="$ROOT/build/AppDir"
 DEB_BUILD="$ROOT/build/deb"
 BUILD_ENV="$ROOT/.buildenv"
-ICON_SRC="$ROOT/cove_icon.png"
+ICON_SRC="$ROOT/boitier_icon.png"
 
 LOCAL_BIN="${HOME}/.local/bin"
 APPIMAGETOOL="${LOCAL_BIN}/appimagetool"
@@ -138,7 +138,7 @@ echo "==> Running PyInstaller"
     --windowed \
     --name "$APP_NAME" \
     --paths src \
-    --add-data "src/cove_video_editor/assets/cove_icon.png:cove_video_editor/assets" \
+    --add-data "src/cove_video_editor/assets/boitier_icon.png:cove_video_editor/assets" \
     --hidden-import PySide6.QtMultimedia \
     --hidden-import PySide6.QtMultimediaWidgets \
     --exclude-module PySide6.QtWebEngineCore \
@@ -274,13 +274,13 @@ cat > "$PKG_ROOT/DEBIAN/control" <<EOF
 Package: $APP_NAME
 Version: $VERSION
 Architecture: $DEB_ARCH
-Maintainer: Cove <noreply@cove.local>
+Maintainer: BOITIER VIDEO TOOL contributors <noreply@github.com>
 Installed-Size: $INSTALLED_SIZE
 Section: video
 Priority: optional
-Homepage: https://github.com/Sin213/cove-video-editor
-Description: Lightweight offline video editor
- Cove Video Editor is a focused desktop tool for trimming, cutting, merging,
+Homepage: https://github.com/Boitier13/BOITIER-VIDEO-TOOL
+Description: BOITIER VIDEO TOOL, an offline video editor
+ BOITIER VIDEO TOOL is an independent derivative of Cove Video Editor for trimming, cutting, merging,
  and cropping video clips, adding subtitles, replacing or mixing audio tracks,
  and exporting to a range of common formats (MP4, MKV, WebM, MOV, AVI, GIF,
  MP3, WAV). ffmpeg is bundled — no external dependencies needed at runtime.

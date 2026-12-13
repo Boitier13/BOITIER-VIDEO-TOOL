@@ -579,16 +579,16 @@ class ContextMenuWiringTests(unittest.TestCase):
     def test_f1_right_clicked_clip_offers_both_move_actions(self) -> None:
         labels = self._open_on_clip("B")
 
-        self.assertIn("Move to Start", labels)
-        self.assertIn("Move to Playhead", labels)
+        self.assertIn("Déplacer au début", labels)
+        self.assertIn("Déplacer à la tête de lecture", labels)
 
     def test_f2_volume_action_from_c28873a_is_still_offered(self) -> None:
         labels = self._open_on_clip("B")
 
-        self.assertIn("Volume...", labels)
+        self.assertIn("Volume…", labels)
 
     def test_f3_volume_action_still_dispatches(self) -> None:
-        self._open_on_clip("B", choose="Volume...")
+        self._open_on_clip("B", choose="Volume…")
 
         self.assertEqual(self.emitted_volume, [_by_name(self.clips, "B").id])
 
@@ -596,7 +596,7 @@ class ContextMenuWiringTests(unittest.TestCase):
         # A stale selection must not hijack the action.
         self.w.select_clip(_by_name(self.clips, "A").id)
 
-        self._open_on_clip("C", choose="Move to Start")
+        self._open_on_clip("C", choose="Déplacer au début")
 
         self.assertEqual(self.emitted_start, [_by_name(self.clips, "C").id])
         self.assertEqual(self.emitted_playhead, [])
@@ -604,7 +604,7 @@ class ContextMenuWiringTests(unittest.TestCase):
     def test_f5_move_to_playhead_dispatches_the_right_clicked_clip(self) -> None:
         self.w.select_clip(_by_name(self.clips, "A").id)
 
-        self._open_on_clip("B", choose="Move to Playhead")
+        self._open_on_clip("B", choose="Déplacer à la tête de lecture")
 
         self.assertEqual(self.emitted_playhead, [_by_name(self.clips, "B").id])
         self.assertEqual(self.emitted_start, [])
@@ -615,12 +615,12 @@ class ContextMenuWiringTests(unittest.TestCase):
 
         self.w._show_context_menu(pos, pos)
 
-        self.assertNotIn("Move to Start", _MenuProbe.labels)
-        self.assertNotIn("Move to Playhead", _MenuProbe.labels)
+        self.assertNotIn("Déplacer au début", _MenuProbe.labels)
+        self.assertNotIn("Déplacer à la tête de lecture", _MenuProbe.labels)
         # The added-audio menu from c28873a is otherwise untouched.
-        self.assertIn("Remove This Audio Clip", _MenuProbe.labels)
-        self.assertIn("Volume...", _MenuProbe.labels)
-        self.assertIn("Replace original audio", _MenuProbe.labels)
+        self.assertIn("Supprimer ce clip audio", _MenuProbe.labels)
+        self.assertIn("Volume…", _MenuProbe.labels)
+        self.assertIn("Remplacer l’audio d’origine", _MenuProbe.labels)
 
 
 if __name__ == "__main__":

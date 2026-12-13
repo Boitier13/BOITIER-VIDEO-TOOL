@@ -320,7 +320,7 @@ class ExporterFiltergraphTests(unittest.TestCase):
         )
         worker = ExportWorker(job)
 
-        with self.assertRaisesRegex(RuntimeError, "no clips to export"):
+        with self.assertRaisesRegex(RuntimeError, "Aucun clip à exporter"):
             worker._build_command()
 
 

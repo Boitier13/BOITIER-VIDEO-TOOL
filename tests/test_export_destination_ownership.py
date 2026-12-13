@@ -1904,7 +1904,7 @@ class GroupTShowInFolder(_Dest):
         self.w = _win()
         self.addCleanup(self.w.deleteLater)
         unittest.mock.patch.object(
-            app_mod.QMessageBox, "warning", return_value=None).start()
+            app_mod, "_show_warning", return_value=None).start()
         self.opener = unittest.mock.patch.object(app_mod, "_open_local").start()
         self.addCleanup(unittest.mock.patch.stopall)
         self.addCleanup(QApplication.processEvents)
@@ -2197,7 +2197,7 @@ class GroupACFailureDiagnostic(_Dest):
 
         self.assertEqual(seen.order, ["failed"])
         self.assertEqual(len(seen.failed), 1)
-        self.assertIn("could not be moved into place", seen.failed[0])
+        self.assertIn("n’a pas pu être placé à l’emplacement prévu", seen.failed[0])
         self.assertEqual(self.out.read_bytes(), b"OLD")
 
     def test_ac3_a_vanishing_encode_during_probing_is_survivable(self) -> None:
