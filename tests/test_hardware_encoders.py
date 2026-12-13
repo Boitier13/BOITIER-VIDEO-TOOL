@@ -994,7 +994,7 @@ class GroupHEncoderUiAndSettings(unittest.TestCase):
                 self.assertEqual(
                     [(combo.itemText(i), combo.itemData(i)) for i in range(combo.count())],
                     [
-                        ("Auto (First Clip)", None),
+                        ("Automatique (premier clip)", None),
                         ("3840 × 2160", (3840, 2160)),
                         ("1920 × 1080", (1920, 1080)),
                         ("1280 × 720", (1280, 720)),

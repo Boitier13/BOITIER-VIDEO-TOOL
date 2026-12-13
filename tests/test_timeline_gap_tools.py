@@ -665,7 +665,7 @@ class GapToolContextMenuTests(unittest.TestCase):
     def test_f1_clip_menu_offers_the_2a_and_2c_actions_together(self) -> None:
         labels = self._open_on_clip("B")
 
-        for wanted in ("Déplacer au début", "Déplacer à la tête de lecture", "Volume…",
+        for wanted in ("Déplacer au début", "Déplacer à la tête de lecture", "Volume du clip…",
                        "Fermer le vide à gauche", "Supprimer et refermer l’espace"):
             self.assertIn(wanted, labels)
 
