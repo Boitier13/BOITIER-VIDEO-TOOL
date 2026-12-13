@@ -171,6 +171,15 @@ def test_filtergraph_matches_desktop_export_baseline(mode, monkeypatch):
     if mode != "replace":
         old = ["/fake/ffmpeg"] + BASELINE_COMMANDS[mode]
         old[old.index("GRAPH")] = old_graph
+        # The frozen baseline uses POSIX spellings. Convert only its path
+        # placeholders to the current platform's Path representation so the
+        # argv regression remains meaningful on Windows as well.
+        golden_paths = {
+            "/golden/clip.mp4": str(root / "clip.mp4"),
+            "/golden/music.wav": str(root / "music.wav"),
+            "/golden/graph-output": str(root / "graph-output"),
+        }
+        old = [golden_paths.get(arg, arg) for arg in old]
         assert new == old
 
 
