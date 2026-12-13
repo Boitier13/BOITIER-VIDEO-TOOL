@@ -1,5 +1,10 @@
 # Contributors
 
+## Upstream attribution
+
+BOITIER VIDEO TOOL is an independently maintained derivative of [Cove Video Editor](https://github.com/Sin213/cove-video-editor). The original MIT license and copyright notice are retained in `LICENSE`; the internal Python package name and `.coveproj` format remain unchanged for compatibility.
+
+
 ## Flametossed
 
 Contributed pull requests #5-#11. These PRs were not merged directly: each was

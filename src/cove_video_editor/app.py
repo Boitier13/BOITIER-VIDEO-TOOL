@@ -118,7 +118,7 @@ from .thumbnails import start_thumbnails, start_waveform
 from .timeline_widget import TimelineWidget
 
 
-# The extension sets are the single source of truth for "media Cove can
+# The extension sets are the single source of truth for "media BOITIER can
 # import": the file-picker filters below are generated from them, and
 # `_expand_media_paths` uses the same sets to decide what to pull out of a
 # dropped folder. Keep them in sync by editing only the sets.
@@ -161,16 +161,93 @@ def _ext_filter(label: str, exts: set[str]) -> str:
     return f"{label} (" + " ".join(f"*{e}" for e in sorted(exts)) + ")"
 
 
-VIDEO_FILTERS = _ext_filter("Videos", VIDEO_EXTS) + ";;All files (*)"
-AUDIO_FILTERS = _ext_filter("Audio", AUDIO_EXTS) + ";;All files (*)"
-IMAGE_FILTERS = _ext_filter("Images", IMAGE_EXTS) + ";;All files (*)"
-SUB_FILTERS = _ext_filter("Subtitles", SUB_EXTS) + ";;All files (*)"
-# "All media" combines every supported extension so one browse can pick any
-# file type; the clicked tab's own kind is offered first.
-ALL_MEDIA_FILTER = _ext_filter("All media", MEDIA_EXTS)
+VIDEO_FILTERS = _ext_filter("Vidéos", VIDEO_EXTS) + ";;Tous les fichiers (*)"
+AUDIO_FILTERS = _ext_filter("Audio", AUDIO_EXTS) + ";;Tous les fichiers (*)"
+IMAGE_FILTERS = _ext_filter("Images", IMAGE_EXTS) + ";;Tous les fichiers (*)"
+SUB_FILTERS = _ext_filter("Sous-titres", SUB_EXTS) + ";;Tous les fichiers (*)"
+# "Tous les médias" regroupe tous les formats pris en charge; le type de
+# l’onglet sélectionné est proposé en premier.
+ALL_MEDIA_FILTER = _ext_filter("Tous les médias", MEDIA_EXTS)
 PROJECT_FILTER = (
-    f"Cove project (*{project_io.PROJECT_EXT});;All files (*)"
+    f"Projet BOITIER (*{project_io.PROJECT_EXT});;Tous les fichiers (*)"
 )
+
+CROP_PRESET_LABELS = {
+    FREE_PRESET: "Libre (personnalisé)",
+    "16:9 (Landscape / YouTube)": "16:9 (paysage / YouTube)",
+    "9:16 (TikTok / Reels / Shorts)": "9:16 (TikTok / Reels / Shorts)",
+    "1:1 (Square / Instagram)": "1:1 (carré / Instagram)",
+    "4:5 (Portrait / Social)": "4:5 (portrait / réseaux sociaux)",
+    "4:3 (Standard / Classic)": "4:3 (standard / classique)",
+    "21:9 (Cinematic / Ultrawide)": "21:9 (cinémascope / ultra-large)",
+}
+
+
+def _format_display_label(format_key: str) -> str:
+    """Translate descriptive format text while retaining its stable key."""
+    return format_key.replace("(audio only)", "(audio uniquement)")
+
+
+def _localize_dialog_buttons(dialog: QWidget) -> None:
+    """Use French labels for standard buttons in application-owned dialogs."""
+    button_box = (
+        dialog if isinstance(dialog, QDialogButtonBox)
+        else dialog.findChild(QDialogButtonBox)
+    )
+    if button_box is None:
+        return
+    for standard, label in (
+        (QDialogButtonBox.StandardButton.Ok, "Valider"),
+        (QDialogButtonBox.StandardButton.Cancel, "Annuler"),
+        (QDialogButtonBox.StandardButton.Yes, "Oui"),
+        (QDialogButtonBox.StandardButton.No, "Non"),
+    ):
+        button = button_box.button(standard)
+        if button is not None:
+            button.setText(label)
+
+
+def _show_message(parent: QWidget, icon: QMessageBox.Icon, title: str, text: str) -> int:
+    """Show a French application-owned message with a localized button."""
+    box = QMessageBox(icon, title, text, QMessageBox.StandardButton.Ok, parent)
+    button = box.button(QMessageBox.StandardButton.Ok)
+    if button is not None:
+        button.setText("Fermer")
+    return box.exec()
+
+
+def _show_warning(parent: QWidget, title: str, text: str) -> int:
+    return _show_message(parent, QMessageBox.Icon.Warning, title, text)
+
+
+def _show_critical(parent: QWidget, title: str, text: str) -> int:
+    return _show_message(parent, QMessageBox.Icon.Critical, title, text)
+
+
+def _show_information(parent: QWidget, title: str, text: str) -> int:
+    return _show_message(parent, QMessageBox.Icon.Information, title, text)
+
+
+def _ask_yes_no(parent: QWidget, title: str, text: str) -> bool:
+    box = QMessageBox(
+        QMessageBox.Icon.Question,
+        title,
+        text,
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        parent,
+    )
+    box.button(QMessageBox.StandardButton.Yes).setText("Oui")
+    box.button(QMessageBox.StandardButton.No).setText("Non")
+    box.setDefaultButton(QMessageBox.StandardButton.Yes)
+    return box.exec() == QMessageBox.StandardButton.Yes
+
+
+def _choose_color_french(initial: QColor, parent: QWidget, title: str) -> QColor:
+    dialog = QColorDialog(initial, parent)
+    dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog, True)
+    dialog.setWindowTitle(title)
+    _localize_dialog_buttons(dialog)
+    return dialog.currentColor() if dialog.exec() == QDialog.Accepted else QColor()
 
 
 #: How long `closeEvent` waits for one media thread before handing it to
@@ -352,7 +429,7 @@ def _expand_media_paths(paths) -> list[Path]:
     return out
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
-ICON_PATH = ASSETS_DIR / "cove_icon.png"
+ICON_PATH = ASSETS_DIR / "boitier_icon.png"
 
 
 def export_controls_enabled(
@@ -399,8 +476,8 @@ def visual_export_controls_enabled(
 # QSettings identity and key for the video-encoder preference. Only the
 # user's *preference* is persisted; hardware capability is re-probed every
 # launch because drivers/devices change between sessions.
-SETTINGS_ORG = "Cove"
-SETTINGS_APP = "Cove Video Editor"
+SETTINGS_ORG = "BOITIER"
+SETTINGS_APP = "BOITIER VIDEO TOOL"
 ENCODER_SETTINGS_KEY = "export/encoder_pref"
 
 
@@ -791,12 +868,12 @@ def crop_badge_label(preset_name: str) -> str:
 
     Delegates to the crop registry's own ``compact_preset_label`` so there
     is exactly one preset parser. The only divergence is the fallback: the
-    toolbar says "Active" (answering "is there a crop?"), while a badge
+    toolbar says "Actif" (answering "is there a crop?"), while a badge
     sitting inside the crop rectangle already establishes that, so it just
-    names the thing - "Crop".
+    names the operation - "Recadrage".
     """
     label = compact_preset_label(preset_name)
-    return "Crop" if label == "Active" else label
+    return "Recadrage" if label == "Actif" else label
 
 
 def _effective_crop_rect(
@@ -1114,7 +1191,7 @@ class VideoView(QGraphicsView):
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle(f"Cove Video Editor v{__version__}")
+        self.setWindowTitle(f"BOITIER VIDEO TOOL v{__version__}")
         # Frameless with our own chrome — matches the cove-nexus /
         # cove-video-downloader window style.
         self.setWindowFlag(Qt.FramelessWindowHint, True)
@@ -1510,24 +1587,24 @@ class MainWindow(QMainWindow):
         # It also clears the session before `_apply_state` swaps in clones.
         self._cancel_crop_edit_for_history()
         if not self._undo_stack:
-            self.status.showMessage("Nothing to undo.", 2000)
+            self.status.showMessage("Rien à annuler.", 2000)
             return
         self._redo_stack.append(self._current_state_snap())
         snap = self._undo_stack.pop()
         self._apply_state(snap)
-        self.status.showMessage("Undone.", 1500)
+        self.status.showMessage("Action annulée.", 1500)
 
     def _redo(self) -> None:
         self._cancel_crop_edit_for_history()
         if not self._redo_stack:
-            self.status.showMessage("Nothing to redo.", 2000)
+            self.status.showMessage("Rien à rétablir.", 2000)
             return
         self._undo_stack.append(self._current_state_snap())
         if len(self._undo_stack) > self._undo_limit:
             self._undo_stack.pop(0)
         snap = self._redo_stack.pop()
         self._apply_state(snap)
-        self.status.showMessage("Redone.", 1500)
+        self.status.showMessage("Action rétablie.", 1500)
 
     def _cancel_crop_edit_for_history(self) -> None:
         """Drop any open crop draft before undo/redo replaces the clips."""
@@ -1644,7 +1721,7 @@ class MainWindow(QMainWindow):
         short = text.splitlines()[0][:160] if text else headline
         self.status.showMessage(f"{headline}: {short}", 8000)
         self.export_log.append(f"{headline}: {text}")
-        QMessageBox.warning(self, headline, text)
+        _show_warning(self, headline, text)
 
     def open_startup_project(self, path: Path) -> None:
         """Open on the first event-loop pass, after the caller shows the window.
@@ -1668,11 +1745,11 @@ class MainWindow(QMainWindow):
         path = self._current_project_path
         self.titlebar.title_lbl.setTextFormat(Qt.PlainText)
         if path is None:
-            self.setWindowTitle(f"Cove Video Editor v{__version__}")
-            self.titlebar.title_lbl.setText("Cove Video Editor")
+            self.setWindowTitle(f"BOITIER VIDEO TOOL v{__version__}")
+            self.titlebar.title_lbl.setText("BOITIER VIDEO TOOL")
             self.titlebar.title_lbl.setToolTip("")
         else:
-            title = f"{path.name} — Cove Video Editor"
+            title = f"{path.name} — BOITIER VIDEO TOOL"
             self.setWindowTitle(title)
             self.titlebar.title_lbl.setText(title)
             full_path = str(path)
@@ -1692,11 +1769,11 @@ class MainWindow(QMainWindow):
         try:
             project_io.save_project(path, self._project_state())
         except (project_io.ProjectError, OSError) as exc:
-            self._report_project_problem("Could not save project", exc)
+            self._report_project_problem("Impossible d’enregistrer le projet", exc)
             return False
         self._current_project_path = path
         self._refresh_window_title()
-        self.status.showMessage(f"Project saved: {path.name}", 5000)
+        self.status.showMessage(f"Projet enregistré : {path.name}", 5000)
         return True
 
     def _on_save_project(self) -> None:
@@ -1711,7 +1788,7 @@ class MainWindow(QMainWindow):
             or Path.home() / f"untitled{project_io.PROJECT_EXT}",
         )
         out, _ = QFileDialog.getSaveFileName(
-            self, "Save project as…", suggested, PROJECT_FILTER,
+            self, "Enregistrer le projet sous…", suggested, PROJECT_FILTER,
         )
         if not out:
             return
@@ -1720,7 +1797,7 @@ class MainWindow(QMainWindow):
     def _on_open_project(self) -> None:
         start = str(self._current_project_path or "")
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open project", start, PROJECT_FILTER,
+            self, "Ouvrir un projet", start, PROJECT_FILTER,
         )
         if not path:
             return
@@ -1739,12 +1816,12 @@ class MainWindow(QMainWindow):
         try:
             state = project_io.load_project(path)
         except (project_io.ProjectError, OSError) as exc:
-            self._report_project_problem("Could not open project", exc)
+            self._report_project_problem("Impossible d’ouvrir le projet", exc)
             return False
         self._apply_project_state(state)
         self._current_project_path = path
         self._refresh_window_title()
-        self.status.showMessage(f"Project opened: {path.name}", 5000)
+        self.status.showMessage(f"Projet ouvert : {path.name}", 5000)
         return True
 
     def _apply_project_state(self, state: project_io.ProjectState) -> None:
@@ -1879,7 +1956,7 @@ class MainWindow(QMainWindow):
         root_vert.setSpacing(0)
 
         # --- custom titlebar (frameless chrome)
-        self.titlebar = TitleBar(self, title="Cove Video Editor", version=__version__)
+        self.titlebar = TitleBar(self, title="BOITIER VIDEO TOOL", version=__version__)
         self.titlebar.minimizeRequested.connect(self.showMinimized)
         self.titlebar.maxRestoreRequested.connect(self._toggle_maximize)
         self.titlebar.closeRequested.connect(self.close)
@@ -2009,15 +2086,15 @@ class MainWindow(QMainWindow):
         cluster_lay.setContentsMargins(3, 3, 3, 3)
         cluster_lay.setSpacing(2)
 
-        self.rewind_btn = _make_transport_btn("rewind", "Go to start")
+        self.rewind_btn = _make_transport_btn("rewind", "Aller au début")
         self.rewind_btn.clicked.connect(lambda: self.timeline.set_playhead(0.0))
         cluster_lay.addWidget(self.rewind_btn)
 
-        self.play_btn = _make_transport_btn("play", "Play / Pause (Space)")
+        self.play_btn = _make_transport_btn("play", "Lecture / Pause (Espace)")
         self.play_btn.clicked.connect(self._toggle_play)
         cluster_lay.addWidget(self.play_btn)
 
-        self.end_btn = _make_transport_btn("end", "Go to end")
+        self.end_btn = _make_transport_btn("end", "Aller à la fin")
         self.end_btn.clicked.connect(
             lambda: self.timeline.set_playhead(self._total_playback_length())
         )
@@ -2031,7 +2108,8 @@ class MainWindow(QMainWindow):
         self.timecode_edit.setFixedWidth(116)
         self.timecode_edit.setAlignment(Qt.AlignCenter)
         self.timecode_edit.setToolTip(
-            "Current playhead. Accepts `SS.mmm`, `MM:SS.mmm`, or `H:MM:SS.mmm`."
+            "Position de la tête de lecture. Formats acceptés : `SS.mmm`, "
+            "`MM:SS.mmm` ou `H:MM:SS.mmm`."
         )
         self.timecode_edit.editingFinished.connect(self._on_timecode_edited)
         transport.addWidget(self.timecode_edit)
@@ -2046,53 +2124,62 @@ class MainWindow(QMainWindow):
         # Project actions. The window is frameless and has no menu bar, so
         # the transport row's own convention - a button that pops a QMenu,
         # same as Merge - is what makes them discoverable.
-        self.project_btn = QPushButton("Project ▾")
+        self.project_btn = QPushButton("Projet ▾")
         self.project_btn.setToolTip(
-            "Save or open a Cove project (Ctrl+O, Ctrl+S, Ctrl+Shift+S)")
+            "Ouvrir ou enregistrer un projet BOITIER (Ctrl+O, Ctrl+S, Ctrl+Maj+S)")
         self.project_menu = QMenu(self)
         self.project_open_act = self.project_menu.addAction(
-            "Open Project…\tCtrl+O", self._on_open_project)
+            "Ouvrir un projet…\tCtrl+O", self._on_open_project)
         self.project_save_act = self.project_menu.addAction(
-            "Save Project\tCtrl+S", self._on_save_project)
+            "Enregistrer le projet\tCtrl+S", self._on_save_project)
         self.project_save_as_act = self.project_menu.addAction(
-            "Save Project As…\tCtrl+Shift+S", self._on_save_project_as)
+            "Enregistrer le projet sous…\tCtrl+Maj+S", self._on_save_project_as)
         self.project_btn.setMenu(self.project_menu)
 
-        self.split_btn = QPushButton("Split")
-        self.split_btn.setToolTip("Split the clip under the playhead (S)")
+        self.split_btn = QPushButton("Scinder")
+        self.split_btn.setToolTip("Scinder le clip sous la tête de lecture (S)")
         self.split_btn.clicked.connect(self._split_at_playhead)
-        self.merge_btn = QPushButton("Merge")
+        self.merge_btn = QPushButton("Fusionner")
         self.merge_btn.setToolTip(
-            "Merge the selected clip with an adjacent same-source clip. "
-            "If both sides are mergeable, pick a direction from the popup. "
-            "Shortcuts: M (merge next), Shift+M (merge previous)."
+            "Fusionner le clip sélectionné avec un clip adjacent issu de la même "
+            "source. Si les deux côtés peuvent être fusionnés, choisissez une "
+            "direction dans le menu. Raccourcis : M (suivant), Maj+M (précédent)."
         )
         self.merge_btn.clicked.connect(self._on_merge_button_clicked)
-        self.delete_clip_btn = QPushButton("Delete clip")
+        self.delete_clip_btn = QPushButton("Supprimer le clip")
         self.delete_clip_btn.clicked.connect(self._delete_selected_clip)
-        self.download_video_btn = QPushButton("Download Video")
-        self.download_video_btn.setToolTip("Download a video from a URL and add it at the playhead")
+        self.download_video_btn = QPushButton("Télécharger une vidéo")
+        self.download_video_btn.setToolTip(
+            "Télécharger une vidéo depuis une URL et l’ajouter à la tête de lecture"
+        )
         self.download_video_btn.clicked.connect(self._on_download_video_clicked)
-        self.crop_btn = QPushButton("Crop")
+        self.crop_btn = QPushButton("Recadrer")
         self.crop_btn.setCheckable(True)
         self.crop_btn.toggled.connect(self._on_crop_toggled)
         self.crop_aspect_combo = QComboBox()
-        self.crop_aspect_combo.setToolTip("Crop aspect ratio preset")
-        self.crop_aspect_combo.addItems(list(CROP_ASPECT_PRESETS.keys()))
-        self.crop_aspect_combo.setCurrentText("Free (Custom)")
+        self.crop_aspect_combo.setToolTip("Format du recadrage")
+        for preset in CROP_ASPECT_PRESETS:
+            self.crop_aspect_combo.addItem(CROP_PRESET_LABELS[preset], preset)
+        self.crop_aspect_combo.setCurrentIndex(
+            self.crop_aspect_combo.findData(FREE_PRESET),
+        )
         self.crop_aspect_combo.setVisible(False)
-        self.crop_aspect_combo.currentTextChanged.connect(self._on_crop_aspect_changed)
-        self.crop_fit_btn = QPushButton("Fit to canvas")
-        self.crop_fit_btn.setToolTip("Fit and center crop box to the full canvas bounds")
+        self.crop_aspect_combo.currentIndexChanged.connect(
+            self._on_crop_aspect_index_changed,
+        )
+        self.crop_fit_btn = QPushButton("Ajuster au canevas")
+        self.crop_fit_btn.setToolTip(
+            "Ajuster et centrer le cadre de recadrage sur tout le canevas"
+        )
         self.crop_fit_btn.setVisible(False)
         self.crop_fit_btn.clicked.connect(self._on_crop_fit_clicked)
-        self.crop_reset_btn = QPushButton("Reset crop")
+        self.crop_reset_btn = QPushButton("Réinitialiser")
         self.crop_reset_btn.setVisible(False)
         self.crop_reset_btn.clicked.connect(self._on_crop_reset)
-        self.crop_confirm_btn = QPushButton("Confirm")
+        self.crop_confirm_btn = QPushButton("Appliquer")
         self.crop_confirm_btn.setToolTip(
-            "Apply this crop to the selected clip (Enter, or double-click "
-            "inside the crop box)"
+            "Appliquer ce recadrage au clip sélectionné (Entrée ou double-clic "
+            "dans le cadre)"
         )
         self.crop_confirm_btn.setVisible(False)
         self.crop_confirm_btn.clicked.connect(self._on_crop_confirm_clicked)
@@ -2169,12 +2256,12 @@ class MainWindow(QMainWindow):
 
         # Orientation escape hatch for long edits: put the whole sequence
         # back in view without wheeling across it.
-        self.zoom_fit_btn = QPushButton("Fit")
-        self.zoom_fit_btn.setToolTip("Zoom to fit the whole sequence in view")
+        self.zoom_fit_btn = QPushButton("Tout voir")
+        self.zoom_fit_btn.setToolTip("Ajuster le zoom pour afficher toute la séquence")
         self.zoom_fit_btn.clicked.connect(self.timeline.zoom_to_fit)
         sb_row.addWidget(self.zoom_fit_btn)
 
-        self.zoom_out_btn = _make_zoom_btn("minus", "Zoom out (Shift+Scroll also scrolls)")
+        self.zoom_out_btn = _make_zoom_btn("minus", "Dézoomer (Maj+molette pour faire défiler)")
         self.zoom_out_btn.clicked.connect(self._zoom_out_clicked)
         sb_row.addWidget(self.zoom_out_btn)
 
@@ -2182,12 +2269,13 @@ class MainWindow(QMainWindow):
         self.zoom_slider.setRange(0, 100)
         self.zoom_slider.setFixedWidth(160)
         self.zoom_slider.setToolTip(
-            "Zoom the timeline. Mouse wheel over the timeline does the same."
+            "Régler le zoom de la chronologie. La molette sur la chronologie "
+            "produit le même effet."
         )
         self.zoom_slider.valueChanged.connect(self._on_zoom_slider_changed)
         sb_row.addWidget(self.zoom_slider)
 
-        self.zoom_in_btn = _make_zoom_btn("plus", "Zoom in")
+        self.zoom_in_btn = _make_zoom_btn("plus", "Zoomer")
         self.zoom_in_btn.clicked.connect(self._zoom_in_clicked)
         sb_row.addWidget(self.zoom_in_btn)
 
@@ -2204,10 +2292,10 @@ class MainWindow(QMainWindow):
         bottom.setContentsMargins(14, 10, 14, 10)
         bottom.setSpacing(12)
         self.export_type_combo = QComboBox()
-        self.export_type_combo.addItem("Project")
-        self.export_type_combo.addItem("Audio Only")
-        self.export_type_combo.setCurrentText("Project")
-        self.export_type_combo.currentTextChanged.connect(self._on_export_type_changed)
+        self.export_type_combo.addItem("Vidéo", "project")
+        self.export_type_combo.addItem("Audio uniquement", "audio_only")
+        self.export_type_combo.setCurrentIndex(0)
+        self.export_type_combo.currentIndexChanged.connect(self._on_export_type_changed)
 
         self.format_combo = QComboBox()
         self.format_combo.setMinimumWidth(220)
@@ -2228,19 +2316,19 @@ class MainWindow(QMainWindow):
         # Which hardware encoder is usable depends on the chosen format.
         self.format_combo.currentTextChanged.connect(self._on_format_changed)
 
-        export_lbl = QLabel("EXPORT")
+        export_lbl = QLabel("EXPORTER")
         export_lbl.setObjectName("ExportLabel")
-        as_lbl = QLabel("AS")
+        as_lbl = QLabel("EN")
         as_lbl.setObjectName("ExportLabel")
         bottom.addWidget(export_lbl)
         bottom.addWidget(self.export_type_combo, stretch=0)
         bottom.addWidget(as_lbl)
         bottom.addWidget(self.format_combo, stretch=0)
-        res_lbl = QLabel("Resolution")
+        res_lbl = QLabel("Résolution")
         res_lbl.setObjectName("ExportLabel")
         bottom.addWidget(res_lbl)
         bottom.addWidget(self.resolution_combo, stretch=0)
-        self.encoder_lbl = QLabel("Encoder")
+        self.encoder_lbl = QLabel("Encodeur")
         self.encoder_lbl.setObjectName("ExportLabel")
         bottom.addWidget(self.encoder_lbl)
         bottom.addWidget(self.encoder_combo, stretch=0)
@@ -2256,19 +2344,19 @@ class MainWindow(QMainWindow):
 
         # Success-only affordance. Hidden until an export completes, so it
         # costs the (already dense) export row nothing the rest of the time.
-        self.show_folder_btn = QPushButton("Show in folder")
+        self.show_folder_btn = QPushButton("Afficher dans le dossier")
         self.show_folder_btn.setObjectName("FlatButton")
         self.show_folder_btn.setFixedHeight(28)
         self.show_folder_btn.setVisible(False)
         self.show_folder_btn.clicked.connect(self._on_show_in_folder)
         bottom.addWidget(self.show_folder_btn)
 
-        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn = QPushButton("Annuler")
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._on_cancel_clicked)
         bottom.addWidget(self.cancel_btn)
 
-        self.details_btn = QPushButton("Details ▸")
+        self.details_btn = QPushButton("Détails ▸")
         self.details_btn.setObjectName("FlatButton")
         self.details_btn.setCheckable(True)
         self.details_btn.setChecked(False)
@@ -2276,7 +2364,7 @@ class MainWindow(QMainWindow):
         self.details_btn.clicked.connect(self._on_details_toggled)
         bottom.addWidget(self.details_btn)
 
-        self.export_btn = QPushButton("Export")
+        self.export_btn = QPushButton("Exporter")
         self.export_btn.setObjectName("PrimaryButton")
         self.export_btn.setMinimumHeight(34)
         self.export_btn.clicked.connect(self._on_export_clicked)
@@ -2299,7 +2387,7 @@ class MainWindow(QMainWindow):
         self.export_log.document().setMaximumBlockCount(500)
         log_lay.addWidget(self.export_log)
 
-        copy_log_btn = QPushButton("Copy log")
+        copy_log_btn = QPushButton("Copier le journal")
         copy_log_btn.setObjectName("FlatButton")
         copy_log_btn.setFixedHeight(24)
         copy_log_btn.clicked.connect(self._on_copy_log)
@@ -2315,7 +2403,10 @@ class MainWindow(QMainWindow):
 
         self.status = QStatusBar()
         self.setStatusBar(self.status)
-        self.status.showMessage("Drop videos, audio, images, or subtitles into the Media panel.", 10000)
+        self.status.showMessage(
+            "Déposez des vidéos, fichiers audio, images ou sous-titres dans "
+            "le panneau Médias.", 10000,
+        )
 
     # --- drag & drop into the whole window ---------------------------
 
@@ -2400,14 +2491,14 @@ class MainWindow(QMainWindow):
             self._import_paths([path], append_to_timeline=False)
             existing = next((a for a in self._assets.values() if a.path == path), None)
         if existing is None or existing.kind != "video":
-            QMessageBox.warning(
+            _show_warning(
                 self,
-                "Import failed",
-                f"Downloaded file could not be imported: {path.name}",
+                "Échec de l’importation",
+                f"Le fichier téléchargé n’a pas pu être importé : {path.name}",
             )
             return
         self._insert_clip_at(existing.id, insert_t)
-        self.status.showMessage(f"Downloaded and added {path.name}.", 6000)
+        self.status.showMessage(f"Téléchargé et ajouté : {path.name}.", 6000)
 
     # --- importing ----------------------------------------------------
 
@@ -2424,7 +2515,7 @@ class MainWindow(QMainWindow):
                 try:
                     dur = ff.probe_audio_duration(p)
                 except Exception as exc:  # noqa: BLE001
-                    QMessageBox.warning(self, f"Could not open {p.name}", str(exc))
+                    _show_warning(self, f"Impossible d’ouvrir {p.name}", str(exc))
                     continue
                 asset = MediaAsset(
                     path=p, duration=dur, width=0, height=0, fps=0.0,
@@ -2438,10 +2529,10 @@ class MainWindow(QMainWindow):
                 try:
                     info = ff.probe(p)
                 except ff.FFmpegMissingError as exc:
-                    QMessageBox.critical(self, "Missing dependency", str(exc))
+                    _show_critical(self, "Dépendance manquante", str(exc))
                     return
                 except Exception as exc:  # noqa: BLE001
-                    QMessageBox.warning(self, f"Could not open {p.name}", str(exc))
+                    _show_warning(self, f"Impossible d’ouvrir {p.name}", str(exc))
                     continue
                 asset = MediaAsset(
                     path=p, duration=info.duration,
@@ -2466,9 +2557,9 @@ class MainWindow(QMainWindow):
         """
         img = QImage(str(p))
         if img.isNull():
-            QMessageBox.warning(
-                self, f"Could not open {p.name}",
-                "This image format isn't readable.",
+            _show_warning(
+                self, f"Impossible d’ouvrir {p.name}",
+                "Ce format d’image ne peut pas être lu.",
             )
             return None
         asset = MediaAsset(
@@ -2482,14 +2573,14 @@ class MainWindow(QMainWindow):
     def _import_sub(self, p: Path) -> None:
         """Add a subtitle source to the Subs list and activate the first one.
 
-        SRT/VTT are parsed for live preview and Cove styling. ASS/SSA stay as
+        SRT/VTT are parsed for live preview and BOITIER styling. ASS/SSA stay as
         native source scripts for export, so they retain their embedded
         styling while the in-app cue preview remains unavailable.
         """
         existing = next((s for s in self._subs if s.path == p), None)
         if existing is not None:
             self._activate_sub(existing.id)
-            self.status.showMessage(f"Subtitle already imported: {p.name}", 3000)
+            self.status.showMessage(f"Sous-titre déjà importé : {p.name}", 3000)
             return
         cues = parse_sub_cues(p)
         sub = SubtitleTrack(path=p, active=not self._subs, cues=cues)
@@ -2499,12 +2590,12 @@ class MainWindow(QMainWindow):
             self.clip_bin.set_active_sub(sub.id)
             self._refresh_subtitle_overlay()
         if cues:
-            note = f" ({len(cues)} cues)"
+            note = f" ({len(cues)} répliques)"
         elif p.suffix.lower() in {".ass", ".ssa"}:
-            note = " (source styling retained for export; live preview unavailable)"
+            note = " (style d’origine conservé à l’export; aperçu en direct indisponible)"
         else:
-            note = " (no cues parsed — live preview unavailable)"
-        self.status.showMessage(f"Subtitle imported: {p.name}{note}", 5000)
+            note = " (aucune réplique détectée — aperçu en direct indisponible)"
+        self.status.showMessage(f"Sous-titre importé : {p.name}{note}", 5000)
 
     def _on_asset_activated(self, asset_id: str) -> None:
         asset = self._assets.get(asset_id)
@@ -2531,10 +2622,10 @@ class MainWindow(QMainWindow):
         self._refresh_subtitle_overlay()
         if target.active:
             self.status.showMessage(
-                f"Burn-in on export: {target.path.name}", 4000,
+                f"Incrustation à l’export : {target.path.name}", 4000,
             )
         else:
-            self.status.showMessage("Subtitle burn-in disabled.", 3000)
+            self.status.showMessage("Incrustation des sous-titres désactivée.", 3000)
 
     def _on_sub_activated(self, sub_id: str) -> None:
         self._activate_sub(sub_id)
@@ -2550,7 +2641,7 @@ class MainWindow(QMainWindow):
             self._subs[0].active = True
             self.clip_bin.set_active_sub(self._subs[0].id)
         self._refresh_subtitle_overlay()
-        self.status.showMessage(f"Subtitle removed: {sub.path.name}", 3000)
+        self.status.showMessage(f"Sous-titre supprimé : {sub.path.name}", 3000)
 
     def _refresh_subtitle_overlay(self) -> None:
         """Recompute and paint the live subtitle overlay from the active
@@ -2581,18 +2672,18 @@ class MainWindow(QMainWindow):
     def _on_sub_style_requested(self) -> None:
         active = next((s for s in self._subs if s.active), None)
         if active is None:
-            QMessageBox.information(
-                self, "No active subtitle",
-                "Import a subtitle file and double-click it to mark it active "
-                "before editing its style.",
+            _show_information(
+                self, "Aucun sous-titre actif",
+                "Importez un fichier de sous-titres et double-cliquez dessus pour "
+                "l’activer avant de modifier son style.",
             )
             return
         if active.path.suffix.lower() in {".ass", ".ssa"}:
-            QMessageBox.information(
-                self, "ASS/SSA style is embedded",
-                "Cove preserves the styling authored in this ASS/SSA file "
-                "for export. Edit its style in a subtitle editor; live "
-                "preview and Cove style controls are available for SRT/VTT.",
+            _show_information(
+                self, "Le style ASS/SSA est intégré",
+                "BOITIER conserve le style défini dans ce fichier ASS/SSA "
+                "à l’export. Modifiez-le dans un éditeur de sous-titres; l’aperçu "
+                "et les réglages de style BOITIER sont disponibles pour SRT/VTT.",
             )
             return
         # Snapshot the pre-dialog style so Cancel fully reverts the live
@@ -2621,7 +2712,7 @@ class MainWindow(QMainWindow):
             active.outline_color = vals["outline_color"]
             active.outline = vals["outline"]
             active.position = vals["position"]
-            self.status.showMessage("Subtitle style updated.", 3000)
+            self.status.showMessage("Style des sous-titres mis à jour.", 3000)
         else:
             # Revert — the live preview wrote changes into `active` as the
             # user typed; roll them back now.
@@ -2649,24 +2740,25 @@ class MainWindow(QMainWindow):
     def _on_sub_sync_requested(self) -> None:
         active = next((s for s in self._subs if s.active), None)
         if active is None:
-            QMessageBox.information(
-                self, "No active subtitle",
-                "Import a subtitle file and mark it active before syncing.",
+            _show_information(
+                self, "Aucun sous-titre actif",
+                "Importez un fichier de sous-titres et activez-le avant de le synchroniser.",
             )
             return
         if active.path.suffix.lower() in {".ass", ".ssa"}:
-            QMessageBox.information(
-                self, "ASS/SSA sync is not available",
-                "Cove's live sync requires parsed SRT/VTT cues. ASS/SSA "
-                "source files are passed through to export; pre-sync them "
-                "in a subtitle editor.",
+            _show_information(
+                self, "Synchronisation ASS/SSA indisponible",
+                "La synchronisation BOITIER nécessite des répliques SRT/VTT analysées. "
+                "Les fichiers ASS/SSA sont exportés tels quels; synchronisez-les au préalable "
+                "dans un éditeur de sous-titres.",
             )
             return
         if not active.cues:
-            QMessageBox.information(
-                self, "No cues parsed",
-                "Cove's live sync requires parsed SRT/VTT cues. Check the "
-                "subtitle file or sync it in a subtitle editor.",
+            _show_information(
+                self, "Aucune réplique détectée",
+                "La synchronisation BOITIER nécessite des répliques SRT/VTT "
+                "analysées. Vérifiez le fichier ou synchronisez-le dans un "
+                "éditeur de sous-titres.",
             )
             return
         # Modeless: a second click raises the existing dialog instead of
@@ -2693,7 +2785,7 @@ class MainWindow(QMainWindow):
             elif any(sub is sync_target for sub in self._subs):
                 sign = "+" if sync_target.offset_ms > 0 else ""
                 self.status.showMessage(
-                    f"Subtitle sync offset: {sign}{sync_target.offset_ms} ms",
+                    f"Décalage des sous-titres : {sign}{sync_target.offset_ms} ms",
                     4000,
                 )
             self._sync_dialog = None
@@ -2748,14 +2840,11 @@ class MainWindow(QMainWindow):
         imports proceed silently. Returns True to go ahead."""
         if count <= FOLDER_IMPORT_WARN_THRESHOLD:
             return True
-        reply = QMessageBox.question(
+        return _ask_yes_no(
             self,
-            "Import many files?",
-            f"Import {count} media files?\n\nThis may take a while.",
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.Yes,
+            "Importer plusieurs fichiers ?",
+            f"Importer {count} fichiers multimédias ?\n\nCela peut prendre un moment.",
         )
-        return reply == QMessageBox.Yes
 
     def _on_browse_requested(self, kind: str) -> None:
         """Empty media-panel area was clicked. Open the native OS file
@@ -2769,9 +2858,9 @@ class MainWindow(QMainWindow):
             "sub": SUB_FILTERS,
         }.get(kind, ALL_MEDIA_FILTER)
         # Lead with the clicked tab's own type, then every media type.
-        filters = ";;".join([kind_filter, ALL_MEDIA_FILTER, "All files (*)"])
+        filters = ";;".join([kind_filter, ALL_MEDIA_FILTER, "Tous les fichiers (*)"])
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "Add media files", "", filters,
+            self, "Ajouter des fichiers multimédias", "", filters,
         )
         # The visible filter is a convenience, not enforcement: run the
         # selection through the same expansion/filter gate as a drop.
@@ -2820,7 +2909,7 @@ class MainWindow(QMainWindow):
         self._sync_selected_clip_ui()
         self._update_range_label()
         self._update_controls_enabled()
-        self.status.showMessage(f"Removed {asset.path.name}.", 3000)
+        self.status.showMessage(f"Élément supprimé : {asset.path.name}.", 3000)
 
     def _append_clip_for_asset(self, asset_id: str) -> None:
         self._insert_clip_at(asset_id, sequence_length(self._clips))
@@ -2912,10 +3001,10 @@ class MainWindow(QMainWindow):
         try:
             info = ff.probe(p)
         except ff.FFmpegMissingError as exc:
-            QMessageBox.critical(self, "Missing dependency", str(exc))
+            _show_critical(self, "Dépendance manquante", str(exc))
             return
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, f"Could not open {p.name}", str(exc))
+            _show_warning(self, f"Impossible d’ouvrir {p.name}", str(exc))
             return
         asset = MediaAsset(
             path=p, duration=info.duration,
@@ -3026,7 +3115,7 @@ class MainWindow(QMainWindow):
         self.timeline.update()
 
     def _on_thumb_error(self, _clip_id: str, msg: str) -> None:
-        self.status.showMessage(f"Thumbnail error: {msg}", 4000)
+        self.status.showMessage(f"Erreur de miniature : {msg}", 4000)
 
     def _on_waveform_ready(self, clip_id: str, peaks: list, rate: int) -> None:
         if self._wave_workers.get(clip_id) is not self.sender():
@@ -3179,7 +3268,7 @@ class MainWindow(QMainWindow):
             new = split_clip(c, t)
             if new is None:
                 self._undo_stack.pop()
-                self.status.showMessage("Playhead is too close to a clip edge.", 3000)
+                self.status.showMessage("La tête de lecture est trop près du bord d’un clip.", 3000)
                 return
             self._clips.append(new)
             self._clips = sort_clips(self._clips)
@@ -3196,14 +3285,14 @@ class MainWindow(QMainWindow):
         if audio is not None:
             self._split_added_audio_at(audio, t)
             return
-        self.status.showMessage("Playhead isn't over a clip.", 3000)
+        self.status.showMessage("La tête de lecture ne se trouve pas sur un clip.", 3000)
 
     def _split_added_audio_at(self, audio: AddedAudio, t: float) -> None:
         self._snapshot()
         new = split_added_audio(audio, t)
         if new is None:
             self._undo_stack.pop()
-            self.status.showMessage("Playhead is too close to an audio clip edge.", 3000)
+            self.status.showMessage("La tête de lecture est trop près du bord d’un clip audio.", 3000)
             return
         new.peaks = audio.peaks
         new.rate = audio.rate
@@ -3247,10 +3336,10 @@ class MainWindow(QMainWindow):
             self._refresh_added_audio_display()
             self._sync_added_audio_playback()
             self._update_controls_enabled()
-            self.status.showMessage("Audio clips merged.", 2500)
+            self.status.showMessage("Clips audio fusionnés.", 2500)
         else:
             self.status.showMessage(
-                "No adjacent audio clip from the same source to merge with.", 3500,
+                "Aucun clip audio adjacent de la même source à fusionner.", 3500,
             )
 
     def _merge_with_next_clip(self) -> None:
@@ -3278,20 +3367,20 @@ class MainWindow(QMainWindow):
             if self._clips else None
         )
         if c is None:
-            self.status.showMessage("Select a clip to merge.", 3000)
+            self.status.showMessage("Sélectionnez un clip à fusionner.", 3000)
             return
         dirs = self._available_merge_directions(c)
         if not dirs:
             self.status.showMessage(
-                "No adjacent clip from the same source to merge with.", 3500,
+                "Aucun clip adjacent de la même source à fusionner.", 3500,
             )
             return
         if len(dirs) == 1:
             self._do_merge(direction=+1 if "next" in dirs else -1)
             return
         menu = QMenu(self)
-        menu.addAction("Merge with previous", self._merge_with_previous_clip)
-        menu.addAction("Merge with next", self._merge_with_next_clip)
+        menu.addAction("Fusionner avec le précédent", self._merge_with_previous_clip)
+        menu.addAction("Fusionner avec le suivant", self._merge_with_next_clip)
         pos = self.merge_btn.mapToGlobal(self.merge_btn.rect().bottomLeft())
         menu.exec(pos)
 
@@ -3319,7 +3408,7 @@ class MainWindow(QMainWindow):
     def _do_merge(self, direction: int) -> None:
         c = self._selected_clip() or clip_at_timeline(self._clips, self.timeline.playhead())
         if c is None:
-            self.status.showMessage("Select a clip to merge.", 3000)
+            self.status.showMessage("Sélectionnez un clip à fusionner.", 3000)
             return
         ordered = sort_clips(self._clips)
         idx = next((i for i, cc in enumerate(ordered) if cc.id == c.id), -1)
@@ -3328,7 +3417,7 @@ class MainWindow(QMainWindow):
         other_idx = idx + direction
         if other_idx < 0 or other_idx >= len(ordered):
             side = "right" if direction > 0 else "left"
-            self.status.showMessage(f"No clip to merge with on the {side}.", 3000)
+            self.status.showMessage(f"Aucun clip à fusionner à {side}.", 3000)
             return
         other = ordered[other_idx]
         left, right = (other, c) if direction < 0 else (c, other)
@@ -3339,7 +3428,7 @@ class MainWindow(QMainWindow):
             or abs(left.speed - right.speed) > 1e-3
         ):
             self.status.showMessage(
-                "Can only merge adjacent clips from the same source.", 3500,
+                "Vous ne pouvez fusionner que des clips adjacents issus de la même source.", 3500,
             )
             return
         self._snapshot()
@@ -3349,7 +3438,7 @@ class MainWindow(QMainWindow):
         self.timeline.select_clip(left.id)
         self._drive_main_player_from_playhead()
         self._update_range_label()
-        self.status.showMessage("Clips merged.", 2500)
+        self.status.showMessage("Clips fusionnés.", 2500)
 
     def _delete_selected_clip(self) -> None:
         c = self._selected_clip()
@@ -3392,7 +3481,7 @@ class MainWindow(QMainWindow):
         self._sync_selected_clip_ui()
         self._update_range_label()
         self._drive_main_player_from_playhead()
-        self.status.showMessage("Clip moved.", 2000)
+        self.status.showMessage("Clip déplacé.", 2000)
 
     def _apply_start_plan(self, plan: dict[str, float]) -> None:
         """Write the new timeline starts from a position plan.
@@ -3420,7 +3509,7 @@ class MainWindow(QMainWindow):
         """
         plan = plan_close_gap_left(self._clips, clip_id)
         if plan is None:
-            self.status.showMessage("No gap to close.", 2000)
+            self.status.showMessage("Aucun espace à fermer.", 2000)
             return
         self._snapshot()
         self._apply_start_plan(plan)
@@ -3430,7 +3519,7 @@ class MainWindow(QMainWindow):
         self._sync_selected_clip_ui()
         self._update_range_label()
         self._drive_main_player_from_playhead()
-        self.status.showMessage("Gap closed.", 2000)
+        self.status.showMessage("Espace fermé.", 2000)
 
     def _on_clip_delete_requested(self, clip_id: str) -> None:
         self._delete_clip_by_id(clip_id)
@@ -3449,13 +3538,13 @@ class MainWindow(QMainWindow):
             return
         self._delete_clip_by_id(
             clip_id, start_plan=plan,
-            message="Clip ripple-deleted; gap closed.",
+            message="Clip supprimé et espace refermé.",
         )
         self._drive_main_player_from_playhead()
 
     def _delete_clip_by_id(self, clip_id: str, *,
                            start_plan: dict[str, float] | None = None,
-                           message: str = "Clip deleted.") -> None:
+                           message: str = "Clip supprimé.") -> None:
         if not any(c.id == clip_id for c in self._clips):
             return
         if self._crop_edit_clip_id == clip_id:
@@ -3514,7 +3603,7 @@ class MainWindow(QMainWindow):
         self._update_audio_volumes()
         self._sync_clip_audio_playback()
         self.status.showMessage(
-            "Audio removed — chain chip restores it.", 3500,
+            "Audio retiré — cliquez sur le maillon pour le rétablir.", 3500,
         )
 
     # --- timeline region actions -------------------------------------
@@ -3523,7 +3612,7 @@ class MainWindow(QMainWindow):
         if end <= start:
             self.status.clearMessage()
         else:
-            self.status.showMessage(f"Selected region: {_fmt(start)} → {_fmt(end)}  ({_fmt(end - start)})", 0)
+            self.status.showMessage(f"Zone sélectionnée : {_fmt(start)} → {_fmt(end)}  ({_fmt(end - start)})", 0)
 
     def _on_region_delete(self, start: float, end: float) -> None:
         self._cancel_crop_edit_for_region_change()
@@ -3942,7 +4031,9 @@ class MainWindow(QMainWindow):
 
     def _update_range_label(self) -> None:
         total = sequence_length(self._clips)
-        self.range_label.setText(f"Sequence: {_fmt(total)}  •  {len(self._clips)} clip(s)")
+        count = len(self._clips)
+        noun = "clip" if count == 1 else "clips"
+        self.range_label.setText(f"Séquence : {_fmt(total)}  •  {count} {noun}")
 
     def _update_timecode_display(self) -> None:
         """Refresh the timecode box from the timeline's playhead. Skipped
@@ -3960,7 +4051,7 @@ class MainWindow(QMainWindow):
             # Roll back to the live playhead so the box never shows garbage.
             self.timecode_edit.setText(_format_timecode(self.timeline.playhead()))
             self.status.showMessage(
-                "Unrecognized timecode. Try `1:23.456` or `0:01:23.456`.", 3500,
+                "Code temporel non reconnu. Essayez `1:23.456` ou `0:01:23.456`.", 3500,
             )
             return
         self.timeline.set_playhead(parsed)
@@ -3998,7 +4089,8 @@ class MainWindow(QMainWindow):
             if clip is None:
                 self._uncheck_crop_button()
                 self.status.showMessage(
-                    "Select a video or image clip on the timeline to crop.",
+                    "Sélectionnez un clip vidéo ou image dans la chronologie "
+                    "pour le recadrer.",
                     3500,
                 )
                 return
@@ -4068,7 +4160,9 @@ class MainWindow(QMainWindow):
         if preset not in CROP_ASPECT_PRESETS:
             preset = FREE_PRESET
         self.crop_aspect_combo.blockSignals(True)
-        self.crop_aspect_combo.setCurrentText(preset)
+        self.crop_aspect_combo.setCurrentIndex(
+            self.crop_aspect_combo.findData(preset),
+        )
         self.crop_aspect_combo.blockSignals(False)
         self.crop_overlay.set_aspect_ratio_preset(
             CROP_ASPECT_PRESETS.get(preset), preset,
@@ -4135,9 +4229,9 @@ class MainWindow(QMainWindow):
         """
         c = self._selected_clip()
         if c is None or c.crop_rect is None:
-            self.crop_btn.setText("Crop")
+            self.crop_btn.setText("Recadrer")
             return
-        self.crop_btn.setText(f"Crop ({compact_preset_label(c.crop_preset)})")
+        self.crop_btn.setText(f"Recadrer ({compact_preset_label(c.crop_preset)})")
 
     def _sync_crop_indicator(self) -> None:
         """Point the confirmed-crop visualization at the *previewed* clip.
@@ -4162,6 +4256,11 @@ class MainWindow(QMainWindow):
         if c is not None:
             self.crop_overlay.set_video_aspect(c.asset.width / max(1, c.asset.height))
 
+    def _on_crop_aspect_index_changed(self, index: int) -> None:
+        preset_name = self.crop_aspect_combo.itemData(index)
+        if isinstance(preset_name, str):
+            self._on_crop_aspect_changed(preset_name)
+
     def _on_crop_aspect_changed(self, preset_name: str) -> None:
         self._sync_crop_overlay_aspect()
         self.crop_overlay.set_aspect_ratio_preset(
@@ -4176,7 +4275,9 @@ class MainWindow(QMainWindow):
         # Mechanically restoring the selector must not re-apply geometry;
         # the overlay reset below is what defines the post-reset state.
         self.crop_aspect_combo.blockSignals(True)
-        self.crop_aspect_combo.setCurrentText("Free (Custom)")
+        self.crop_aspect_combo.setCurrentIndex(
+            self.crop_aspect_combo.findData(FREE_PRESET),
+        )
         self.crop_aspect_combo.blockSignals(False)
         self.crop_overlay.reset()
 
@@ -4184,7 +4285,7 @@ class MainWindow(QMainWindow):
 
     def _show_preview_menu(self, global_pos) -> None:  # noqa: ANN001
         menu = QMenu(self)
-        extract_act = menu.addAction("Extract frame as JPG…")
+        extract_act = menu.addAction("Extraire l’image en JPG…")
         has_clip = self._current_preview_clip() is not None
         extract_act.setEnabled(has_clip)
         chosen = menu.exec(global_pos)
@@ -4204,16 +4305,17 @@ class MainWindow(QMainWindow):
             c.path.with_name(f"{c.path.stem}-frame-{hours:02d}_{minutes:02d}_{seconds:02d}.jpg")
         )
         out_path, _ = QFileDialog.getSaveFileName(
-            self, "Save frame as…", suggested, "JPEG (*.jpg *.jpeg);;PNG (*.png);;All files (*)",
+            self, "Enregistrer l’image sous…", suggested,
+            "JPEG (*.jpg *.jpeg);;PNG (*.png);;Tous les fichiers (*)",
         )
         if not out_path:
             return
         try:
             ff.extract_frame_full(c.path, src_t, Path(out_path))
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "Extract failed", str(exc))
+            _show_warning(self, "Échec de l’extraction", str(exc))
             return
-        self.status.showMessage(f"Saved frame → {Path(out_path).name}", 5000)
+        self.status.showMessage(f"Image enregistrée → {Path(out_path).name}", 5000)
 
     def _crop_pixels(self) -> tuple[int, int, int, int] | None:
         c = self._selected_clip()
@@ -4262,16 +4364,27 @@ class MainWindow(QMainWindow):
         if audio is None:
             return
         current = int(round(audio.volume * 100))
-        pct, ok = QInputDialog.getInt(
-            self, "Audio Volume", "Volume (%):", current, 0, 200, 5,
-        )
-        if not ok or pct == current:
+        dialog = QInputDialog(self)
+        dialog.setWindowTitle("Volume audio")
+        dialog.setInputMode(QInputDialog.InputMode.IntInput)
+        dialog.setLabelText("Volume (%) :")
+        dialog.setIntRange(0, 200)
+        dialog.setIntStep(5)
+        dialog.setIntValue(current)
+        # QInputDialog has no setIntSuffix API; the label already identifies
+        # this value as a percentage on every supported Qt version.
+        dialog.setOkButtonText("Valider")
+        dialog.setCancelButtonText("Annuler")
+        if dialog.exec() != QDialog.Accepted:
+            return
+        pct = dialog.intValue()
+        if pct == current:
             return
         self._snapshot()
         audio.volume = pct / 100.0
         self._refresh_added_audio_display()
         self._update_audio_volumes()
-        self.status.showMessage(f"Added audio volume set to {pct}%.", 3000)
+        self.status.showMessage(f"Volume de l’audio ajouté réglé à {pct} %.", 3000)
 
     def _on_added_audio_mute_requested(self, audio_id: str) -> None:
         """Toggle one added-audio item's explicit mute. `volume` is left
@@ -4285,7 +4398,7 @@ class MainWindow(QMainWindow):
         self._refresh_added_audio_display()
         self._update_audio_volumes()
         self.status.showMessage(
-            "Added audio muted." if audio.muted else "Added audio unmuted.", 3000,
+            "Audio ajouté mis en sourdine." if audio.muted else "Son de l’audio ajouté rétabli.", 3000,
         )
 
     def _on_added_audio_range_changed(self, audio_id: str) -> None:
@@ -4338,7 +4451,7 @@ class MainWindow(QMainWindow):
         self._update_controls_enabled()
         if self._play_timer.isActive():
             self._sync_added_audio_playback()
-        self.status.showMessage(f"Added audio: {path.name}", 5000)
+        self.status.showMessage(f"Audio ajouté : {path.name}", 5000)
 
     def _remove_added_audio(self, audio_id: str) -> None:
         if not any(a.id == audio_id for a in self._added_audios):
@@ -4351,7 +4464,7 @@ class MainWindow(QMainWindow):
         self._update_controls_enabled()
         if not self._clips and not self._added_audios and self._play_timer.isActive():
             self._toggle_play()
-        self.status.showMessage("Audio clip removed.", 2500)
+        self.status.showMessage("Clip audio supprimé.", 2500)
 
     def _clear_all_added_audio(self) -> None:
         if not self._added_audios:
@@ -4365,7 +4478,7 @@ class MainWindow(QMainWindow):
         self._update_controls_enabled()
         if not self._clips and self._play_timer.isActive():
             self._toggle_play()
-        self.status.showMessage("All added audio removed.", 3000)
+        self.status.showMessage("Tout l’audio ajouté a été supprimé.", 3000)
 
     def _create_added_player(self, audio: AddedAudio) -> None:
         player = QMediaPlayer(self)
@@ -4426,7 +4539,7 @@ class MainWindow(QMainWindow):
             self.timeline.set_clips(self._clips)
             self._update_audio_volumes()
             self._sync_clip_audio_playback()
-            self.status.showMessage("Audio restored.", 3000)
+            self.status.showMessage("Audio rétabli.", 3000)
             return
         c.linked_audio = not c.linked_audio
         if c.linked_audio:
@@ -4439,10 +4552,10 @@ class MainWindow(QMainWindow):
         self._update_audio_volumes()
         self._sync_clip_audio_playback()
         if c.linked_audio:
-            self.status.showMessage("Audio re-linked to clip.", 3500)
+            self.status.showMessage("Audio relié de nouveau au clip.", 3500)
         else:
             self.status.showMessage(
-                "Audio unlinked — drag along the audio track, or press Delete to remove.",
+                "Audio dissocié — faites-le glisser sur la piste audio ou appuyez sur Suppr pour le retirer.",
                 5000,
             )
 
@@ -4459,8 +4572,8 @@ class MainWindow(QMainWindow):
             self.audio_replace_cb.setChecked(replace)
             self._update_audio_volumes()
             self.status.showMessage(
-                "Added audio will replace the clip audio." if replace
-                else "Added audio will mix with the clip audio.",
+                "L’audio ajouté remplacera celui du clip." if replace
+                else "L’audio ajouté sera mixé avec celui du clip.",
                 3500,
             )
 
@@ -4524,27 +4637,36 @@ class MainWindow(QMainWindow):
             if audio_only:
                 for key in self._AUDIO_FORMAT_ORDER:
                     if key in ff.EXPORT_FORMATS:
-                        self.format_combo.addItem(key)
-                self.format_combo.setCurrentText("WAV (audio only)")
+                        self.format_combo.addItem(_format_display_label(key), key)
+                self.format_combo.setCurrentIndex(
+                    self.format_combo.findData("WAV (audio only)"),
+                )
             else:
                 for key, spec in ff.EXPORT_FORMATS.items():
                     if spec["vcodec"] is not None:
-                        self.format_combo.addItem(key)
-                self.format_combo.setCurrentText("MP4 (H.264 + AAC)")
+                        self.format_combo.addItem(_format_display_label(key), key)
+                self.format_combo.setCurrentIndex(
+                    self.format_combo.findData("MP4 (H.264 + AAC)"),
+                )
         finally:
             self.format_combo.blockSignals(previous_signal_state)
 
     def _on_export_type_changed(self, _text: str = "") -> None:
-        self._populate_format_combo(
-            self.export_type_combo.currentText() == "Audio Only"
-        )
+        self._populate_format_combo(self._is_audio_only_export())
         # `_populate_format_combo` repopulates with signals blocked, so the
         # format-driven refresh has to be re-run here.
         self._refresh_encoder_availability()
         self._update_controls_enabled()
 
     def _is_audio_only_export(self) -> bool:
-        return self.export_type_combo.currentText() == "Audio Only"
+        export_mode = self.export_type_combo.currentData()
+        if export_mode is not None:
+            return export_mode == "audio_only"
+        return self.export_type_combo.currentText() in {"Audio Only", "Audio uniquement"}
+
+    def _selected_format_key(self) -> str:
+        key = self.format_combo.currentData()
+        return str(key if key is not None else self.format_combo.currentText())
 
     def _on_format_changed(self, _text: str) -> None:
         self._refresh_encoder_availability()
@@ -4562,9 +4684,9 @@ class MainWindow(QMainWindow):
         idx = combo.findData(load_encoder_pref())
         combo.setCurrentIndex(idx if idx >= 0 else 0)
         combo.setToolTip(
-            "Automatic uses an NVIDIA (NVENC) or AMD (AMF) GPU when this "
-            "machine can really encode with one, and the CPU otherwise.\n"
-            "Checking for GPU support…"
+            "Le mode automatique utilise un GPU NVIDIA (NVENC) ou AMD (AMF) "
+            "compatible si disponible, sinon le processeur.\n"
+            "Vérification de la compatibilité GPU…"
         )
         combo.currentIndexChanged.connect(self._on_encoder_changed)
         return combo
@@ -4598,7 +4720,7 @@ class MainWindow(QMainWindow):
         A format with no video stream or no hardware equivalent is a
         settled `False` - there is nothing left to learn about it.
         """
-        spec = ff.EXPORT_FORMATS.get(self.format_combo.currentText())
+        spec = ff.EXPORT_FORMATS.get(self._selected_format_key())
         if spec is None or spec.get("vcodec") is None:
             return False
         codec = spec.get(f"{key}_codec")
@@ -4647,7 +4769,7 @@ class MainWindow(QMainWindow):
                 continue
             label = ff.ENCODER_OPTIONS[ff.ENCODER_PREFS.index(key)]
             combo.setItemText(
-                idx, f"{label} - unavailable" if settled_negative else label)
+                idx, f"{label} — indisponible" if settled_negative else label)
             item = model.item(idx) if hasattr(model, "item") else None
             if item is not None:
                 item.setEnabled(not settled_negative)
@@ -4667,7 +4789,7 @@ class MainWindow(QMainWindow):
                 combo.blockSignals(blocked)
         self._refresh_encoder_tooltip()
 
-    _CHECKING_LINE = "Checking for GPU support…"
+    _CHECKING_LINE = "Vérification de la compatibilité GPU…"
 
     def _refresh_encoder_tooltip(self) -> None:
         detected = []
@@ -4684,22 +4806,22 @@ class MainWindow(QMainWindow):
         if detected:
             still_checking = f"\n{self._CHECKING_LINE}" if pending else ""
             self.encoder_combo.setToolTip(
-                "Hardware encoding for this format: " + " and ".join(detected)
-                + "." + still_checking
-                + "\nAutomatic prefers NVENC, then AMF, then the CPU."
+                "Encodage matériel disponible pour ce format : "
+                + " et ".join(detected) + "." + still_checking
+                + "\nLe mode automatique privilégie NVENC, puis AMF, puis le processeur."
             )
         elif pending:
             # Nothing detected *yet* is not the same as nothing to detect.
             self.encoder_combo.setToolTip(
-                "Automatic uses an NVIDIA (NVENC) or AMD (AMF) GPU when this "
-                "machine can really encode with one, and the CPU otherwise.\n"
+                "Le mode automatique utilise un GPU NVIDIA (NVENC) ou AMD (AMF) "
+                "compatible si disponible, sinon le processeur.\n"
                 + self._CHECKING_LINE
             )
         else:
             self.encoder_combo.setToolTip(
-                "No usable NVIDIA NVENC or AMD AMF encoder for the selected "
-                "format on this machine.\n"
-                "Automatic and CPU both encode on the processor."
+                "Aucun encodeur NVIDIA NVENC ou AMD AMF compatible avec ce "
+                "format sur cet ordinateur.\n"
+                "Les modes Automatique et Processeur utilisent tous deux le processeur."
             )
 
     def _build_added_audio_tracks(self) -> list[AudioTrack]:
@@ -4717,7 +4839,7 @@ class MainWindow(QMainWindow):
         # closing crop mode here also stops `_crop_pixels()` handing the
         # exporter a stale selection-scoped global crop.
         self._finish_crop_edit(commit=True)
-        fmt_key = self.format_combo.currentText()
+        fmt_key = self._selected_format_key()
         spec = ff.EXPORT_FORMATS[fmt_key]
         is_audio_only = spec["vcodec"] is None
         if not self._clips and not (is_audio_only and self._added_audios):
@@ -4728,7 +4850,8 @@ class MainWindow(QMainWindow):
         else:
             suggested = str(self._added_audios[0].path.with_suffix(f".edited.{ext}"))
         out_path, _ = QFileDialog.getSaveFileName(
-            self, "Export to…", suggested, f"{ext.upper()} (*.{ext});;All files (*)",
+            self, "Exporter vers…", suggested,
+            f"{ext.upper()} (*.{ext});;Tous les fichiers (*)",
         )
         if not out_path:
             return
@@ -4750,11 +4873,11 @@ class MainWindow(QMainWindow):
         self._last_progress = 0
         self._last_eta = None
         self.progress.setValue(0)
-        self.progress.setFormat("starting…")
+        self.progress.setFormat("Démarrage…")
         self.export_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
         self.export_log.clear()
-        self.status.showMessage("Exporting…")
+        self.status.showMessage("Exportation en cours…")
 
         thread, worker = start_export(job)
         worker.progress.connect(self._on_progress, Qt.QueuedConnection)
@@ -4772,11 +4895,11 @@ class MainWindow(QMainWindow):
     def _on_cancel_clicked(self) -> None:
         if self._export_worker:
             self._export_worker.cancel()
-            self.status.showMessage("Cancelling…")
+            self.status.showMessage("Annulation en cours…")
 
     def _on_details_toggled(self, checked: bool) -> None:
         self._log_panel.setVisible(checked)
-        self.details_btn.setText("Details ▾" if checked else "Details ▸")
+        self.details_btn.setText("Détails ▾" if checked else "Détails ▸")
 
     def _on_copy_log(self) -> None:
         QApplication.clipboard().setText(self.export_log.toPlainText())
@@ -4822,7 +4945,7 @@ class MainWindow(QMainWindow):
         else:
             secs = max(0, int(round(self._last_eta)))
             m, s = divmod(secs, 60)
-            self.progress.setFormat(f"%p%  •  ETA {m}:{s:02d}")
+            self.progress.setFormat(f"%p%  •  Temps restant {m}:{s:02d}")
 
     def _on_export_done(self, out: Path) -> None:
         if self._stale_export_callback():
@@ -4837,12 +4960,12 @@ class MainWindow(QMainWindow):
         try:
             size_b = out.stat().st_size
         except OSError:
-            summary = f"Saved {out.name} (size unavailable)"
+            summary = f"Enregistré : {out.name} (taille indisponible)"
         else:
-            size, unit = (size_b / 1024, "KB")
+            size, unit = (size_b / 1024, "Ko")
             if size >= 1024:
-                size, unit = (size / 1024, "MB")
-            summary = f"Saved {out.name} ({size:.1f} {unit})"
+                size, unit = (size / 1024, "Mo")
+            summary = f"Enregistré : {out.name} ({size:.1f} {unit})"
         self.status.showMessage(summary, 8000)
         self.export_log.append(f"✓ {summary}")
         self._last_progress = 100
@@ -4871,13 +4994,15 @@ class MainWindow(QMainWindow):
             return
         folder = out.parent
         if not folder.is_dir():
-            self._report_reveal_problem("Export folder is no longer available")
+            self._report_reveal_problem("Le dossier d’exportation n’est plus disponible")
             return
         try:
             _open_local(str(folder))
         except OSError as exc:
-            self._report_reveal_problem(f"Could not open export folder: {exc}",
-                                        status="Could not open export folder")
+            self._report_reveal_problem(
+                f"Impossible d’ouvrir le dossier d’exportation : {exc}",
+                status="Impossible d’ouvrir le dossier d’exportation",
+            )
 
     def _report_reveal_problem(self, detail: str, status: str = "") -> None:
         self.status.showMessage(status or detail, 8000)
@@ -4889,16 +5014,16 @@ class MainWindow(QMainWindow):
             # project the user just opened, is the loudest form of this.
             return
         # First line as short status; full detail goes to the log panel.
-        short = msg.splitlines()[0][:120] if msg else "Unknown error"
-        self.status.showMessage(f"Failed: {short}", 8000)
+        short = msg.splitlines()[0][:120] if msg else "Erreur inconnue"
+        self.status.showMessage(f"Échec : {short}", 8000)
         self.export_log.append(f"✗ {msg}")
         # Auto-expand Details so the user can see what went wrong.
         if not self.details_btn.isChecked():
             self.details_btn.setChecked(True)
             self._on_details_toggled(True)
-        QMessageBox.warning(
-            self, "Export failed",
-            f"{short}\n\nSee Details for the full ffmpeg log.",
+        _show_warning(
+            self, "Échec de l’exportation",
+            f"{short}\n\nConsultez les détails pour afficher le journal ffmpeg complet.",
         )
 
     def _on_export_cancelled(self) -> None:
@@ -4911,8 +5036,8 @@ class MainWindow(QMainWindow):
         """
         if self._stale_export_callback():
             return
-        self.status.showMessage("Export cancelled", 8000)
-        self.export_log.append("Export cancelled")
+        self.status.showMessage("Exportation annulée", 8000)
+        self.export_log.append("Exportation annulée")
         self._last_eta = None
         self._refresh_progress_text()
 
@@ -5084,11 +5209,12 @@ class MainWindow(QMainWindow):
             ff.require_ffmpeg()
             ff.require_ffprobe()
         except ff.FFmpegMissingError as exc:
-            QMessageBox.critical(
-                self, "Missing dependency",
-                f"{exc}\n\nffmpeg and ffprobe should ship next to this application. "
-                f"If you are running from source, install ffmpeg with your package "
-                f"manager or drop the binaries next to the app.",
+            _show_critical(
+                self, "Dépendance manquante",
+                f"{exc}\n\nffmpeg et ffprobe devraient être fournis avec cette application. "
+                "Si vous l’exécutez depuis les sources, installez ffmpeg avec le "
+                "gestionnaire de paquets de votre système ou placez les exécutables "
+                "à côté de l’application.",
             )
 
 def _fmt(seconds: float) -> str:
@@ -5144,7 +5270,7 @@ class ClipPropertiesDialog(QDialog):
 
     def __init__(self, clip: Clip, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Clip properties")
+        self.setWindowTitle("Propriétés du clip")
         self._clip = clip
         self._accepted = False
         self._result: dict | None = None
@@ -5163,21 +5289,21 @@ class ClipPropertiesDialog(QDialog):
         self.speed.setRange(0.25, 4.0); self.speed.setSingleStep(0.25)
         self.speed.setDecimals(2); self.speed.setSuffix("x")
         self.speed.setValue(clip.speed)
-        form.addRow("Speed", self.speed)
+        form.addRow("Vitesse", self.speed)
 
         self.trim_start = QDoubleSpinBox()
         self.trim_start.setRange(0.0, clip.asset.duration)
         self.trim_start.setDecimals(3); self.trim_start.setSuffix(" s")
         self.trim_start.setValue(clip.src_start)
-        form.addRow("Trim start", self.trim_start)
+        form.addRow("Début du rognage", self.trim_start)
 
         self.trim_end = QDoubleSpinBox()
         self.trim_end.setRange(0.0, clip.asset.duration)
         self.trim_end.setDecimals(3); self.trim_end.setSuffix(" s")
         self.trim_end.setValue(clip.src_end)
-        form.addRow("Trim end", self.trim_end)
+        form.addRow("Fin du rognage", self.trim_end)
 
-        self.muted = QCheckBox("Mute this clip's audio")
+        self.muted = QCheckBox("Couper le son de ce clip")
         self.muted.setChecked(clip.muted)
         form.addRow("", self.muted)
 
@@ -5192,13 +5318,14 @@ class ClipPropertiesDialog(QDialog):
         lay.addLayout(form)
 
         row = QHBoxLayout()
-        self.reset_btn = QPushButton("Reset trim")
+        self.reset_btn = QPushButton("Réinitialiser le rognage")
         self.reset_btn.clicked.connect(self._reset_trim)
         row.addWidget(self.reset_btn)
         row.addStretch(1)
         lay.addLayout(row)
 
         btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        _localize_dialog_buttons(btns)
         btns.accepted.connect(self.accept)
         btns.rejected.connect(self.reject)
         lay.addWidget(btns)
@@ -5210,7 +5337,7 @@ class ClipPropertiesDialog(QDialog):
     def accept(self) -> None:
         s, e = self.trim_start.value(), self.trim_end.value()
         if e <= s + 0.01:
-            QMessageBox.information(self, "Invalid trim", "End must be after start.")
+            _show_information(self, "Rognage invalide", "La fin doit se situer après le début.")
             return
         self._result = {
             "speed": self.speed.value(),
@@ -5236,7 +5363,7 @@ class SubtitleStyleDialog(QDialog):
 
     def __init__(self, sub: SubtitleTrack, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle(f"Subtitle style — {sub.path.name}")
+        self.setWindowTitle(f"Style des sous-titres — {sub.path.name}")
         self._sub = sub
         self._result: dict | None = None
         self._primary_color = sub.primary_color
@@ -5252,54 +5379,57 @@ class SubtitleStyleDialog(QDialog):
         current = sub.font_family if sub.font_family in choices else choices[0]
         self.font_family.setCurrentText(current)
         self.font_family.setToolTip(
-            "Typeface used in both the live preview and the exported "
-            "burn-in. Only fonts installed on this system are listed."
+            "Police utilisée dans l’aperçu et pour l’incrustation à l’export. "
+            "Seules les polices installées sur ce système sont proposées."
         )
-        form.addRow("Font", self.font_family)
+        form.addRow("Police", self.font_family)
 
         self.font_size = QSpinBox()
         self.font_size.setRange(10, 120)
         self.font_size.setValue(sub.font_size)
         self.font_size.setSuffix(" px")
         self.font_size.setToolTip(
-            "Font pixel height at the video's native resolution. 32–48 "
-            "works for most 1080p; go larger for 4K or smaller mobile clips. "
-            "Preview and export stay in sync — no more guess-then-re-export."
+            "Hauteur en pixels de la police à la résolution native de la vidéo. "
+            "32–48 px convient à la plupart des vidéos 1080p; augmentez pour la 4K "
+            "ou réduisez pour les petits écrans. Aperçu et export restent synchronisés."
         )
-        form.addRow("Font size", self.font_size)
+        form.addRow("Taille de la police", self.font_size)
 
         self.primary_btn = QPushButton()
         self._paint_color_button(self.primary_btn, self._primary_color)
         self.primary_btn.clicked.connect(self._pick_primary)
-        form.addRow("Text color", self.primary_btn)
+        form.addRow("Couleur du texte", self.primary_btn)
 
         self.outline_btn = QPushButton()
         self._paint_color_button(self.outline_btn, self._outline_color)
         self.outline_btn.clicked.connect(self._pick_outline)
-        form.addRow("Outline color", self.outline_btn)
+        form.addRow("Couleur du contour", self.outline_btn)
 
         self.outline = QSpinBox()
         self.outline.setRange(0, 8)
         self.outline.setValue(sub.outline)
-        form.addRow("Outline width", self.outline)
+        form.addRow("Épaisseur du contour", self.outline)
 
         self.position = QComboBox()
-        self.position.addItem("Bottom")
-        self.position.addItem("Top")
-        self.position.setCurrentText(sub.position.capitalize())
+        self.position.addItem("Bas", "bottom")
+        self.position.addItem("Haut", "top")
+        self.position.setCurrentIndex(
+            max(0, self.position.findData(sub.position.lower())),
+        )
         form.addRow("Position", self.position)
 
         lay.addLayout(form)
 
         hint = QLabel(
-            "Style updates the preview live. Scrub the timeline to a cue "
-            "to see it overlaid."
+            "Le style est prévisualisé en direct. Parcourez la chronologie jusqu’à "
+            "une réplique pour voir le résultat."
         )
         hint.setStyleSheet("color:#9aa0ad; font-size:11px;")
         hint.setWordWrap(True)
         lay.addWidget(hint)
 
         btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        _localize_dialog_buttons(btns)
         btns.accepted.connect(self.accept)
         btns.rejected.connect(self.reject)
         lay.addWidget(btns)
@@ -5308,7 +5438,7 @@ class SubtitleStyleDialog(QDialog):
         self.font_family.currentTextChanged.connect(self._emit_preview)
         self.font_size.valueChanged.connect(self._emit_preview)
         self.outline.valueChanged.connect(self._emit_preview)
-        self.position.currentTextChanged.connect(self._emit_preview)
+        self.position.currentIndexChanged.connect(self._emit_preview)
 
     # --- helpers ------------------------------------------------------
 
@@ -5319,16 +5449,15 @@ class SubtitleStyleDialog(QDialog):
             "primary_color": self._primary_color,
             "outline_color": self._outline_color,
             "outline": self.outline.value(),
-            "position": self.position.currentText().lower(),
+            "position": str(self.position.currentData()),
         }
 
     def _emit_preview(self, *_args) -> None:
         self.stylePreview.emit(self._current_values())
 
     def _pick_primary(self) -> None:
-        color = QColorDialog.getColor(
-            initial=_parse_qcolor(self._primary_color), parent=self,
-            title="Text color",
+        color = _choose_color_french(
+            _parse_qcolor(self._primary_color), self, "Couleur du texte",
         )
         if color.isValid():
             self._primary_color = color.name(QColor.HexRgb).upper()
@@ -5336,9 +5465,8 @@ class SubtitleStyleDialog(QDialog):
             self._emit_preview()
 
     def _pick_outline(self) -> None:
-        color = QColorDialog.getColor(
-            initial=_parse_qcolor(self._outline_color), parent=self,
-            title="Outline color",
+        color = _choose_color_french(
+            _parse_qcolor(self._outline_color), self, "Couleur du contour",
         )
         if color.isValid():
             self._outline_color = color.name(QColor.HexRgb).upper()
@@ -5372,13 +5500,13 @@ class SubtitleSyncDialog(QDialog):
         self, sub: SubtitleTrack, parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(f"Sync subtitles — {sub.path.name}")
+        self.setWindowTitle(f"Synchronisation des sous-titres — {sub.path.name}")
         self._saved = sub.offset_ms
 
         lay = QVBoxLayout(self)
         blurb = QLabel(
-            "Drag the slider while the video plays — the live overlay "
-            "shifts as you move. OK keeps the offset, Cancel reverts."
+            "Faites glisser le curseur pendant la lecture : l’incrustation "
+            "se déplace en direct. « Valider » conserve le décalage; « Annuler » l’annule."
         )
         blurb.setWordWrap(True)
         blurb.setStyleSheet("color:#cfd0d4;")
@@ -5391,7 +5519,7 @@ class SubtitleSyncDialog(QDialog):
         self.offset_spin.setSingleStep(0.05)
         self.offset_spin.setSuffix(" s")
         self.offset_spin.setValue(sub.offset_ms / 1000.0)
-        form.addRow("Offset", self.offset_spin)
+        form.addRow("Décalage", self.offset_spin)
 
         self.offset_slider = QSlider(Qt.Horizontal)
         # ±5 s range by default, 10 ms granularity → 1000 steps each side.
@@ -5399,25 +5527,26 @@ class SubtitleSyncDialog(QDialog):
         self.offset_slider.setValue(int(round(sub.offset_ms / 10)))
         self.offset_slider.setTickInterval(50)
         self.offset_slider.setTickPosition(QSlider.TicksBelow)
-        form.addRow("Fine", self.offset_slider)
+        form.addRow("Réglage fin", self.offset_slider)
 
         lay.addLayout(form)
 
         hint = QLabel(
-            "Tip: press Space in the main window to play/pause without "
-            "closing this dialog."
+            "Appuyez sur Espace dans la fenêtre principale pour lancer ou "
+            "mettre en pause la lecture sans fermer cette boîte de dialogue."
         )
         hint.setStyleSheet("color:#9aa0ad; font-size:11px;")
         lay.addWidget(hint)
 
         row = QHBoxLayout()
-        self.reset_btn = QPushButton("Reset to 0")
+        self.reset_btn = QPushButton("Réinitialiser à 0")
         self.reset_btn.clicked.connect(lambda: self.set_offset_ms(0))
         row.addWidget(self.reset_btn)
         row.addStretch(1)
         lay.addLayout(row)
 
         btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        _localize_dialog_buttons(btns)
         btns.accepted.connect(self.accept)
         btns.rejected.connect(self.reject)
         lay.addWidget(btns)

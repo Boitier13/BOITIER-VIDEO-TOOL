@@ -27,6 +27,7 @@ semantics.
 """
 from __future__ import annotations
 
+import ast
 import inspect
 import os
 import re
@@ -226,6 +227,13 @@ class _Dest(unittest.TestCase):
     def siblings(self) -> list[Path]:
         return sorted(p for p in self.dir.iterdir() if p != self.out)
 
+    def _symlink(self, link: Path, target: Path, *,
+                 target_is_directory: bool = False) -> None:
+        try:
+            link.symlink_to(target, target_is_directory=target_is_directory)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"symbolic links unavailable: {exc}")
+
 
 # --- Group A: the shape of the run-owned temp --------------------------
 
@@ -357,7 +365,7 @@ class GroupATempShape(_Dest):
         the destination the user chose and then reject the decorated temp
         name, failing an export that has nothing wrong with it."""
         with unittest.mock.patch.object(
-            exporter_mod.os, "pathconf", lambda *_a: 64,
+            exporter_mod.os, "pathconf", lambda *_a: 64, create=True,
         ):
             temp = owned_temp_output(self.dir / ("h" * 40 + ".mp4"))
 
@@ -372,7 +380,7 @@ class GroupATempShape(_Dest):
                      AttributeError("no pathconf")):
             with self.subTest(error=type(boom).__name__):
                 with unittest.mock.patch.object(
-                    exporter_mod.os, "pathconf", side_effect=boom,
+                    exporter_mod.os, "pathconf", side_effect=boom, create=True,
                 ):
                     temp = owned_temp_output(self.dir / ("h" * 240 + ".mp4"))
                 self.assertLessEqual(len(temp.name.encode()), 255)
@@ -398,7 +406,7 @@ class GroupATempShape(_Dest):
         elsewhere = self.dir / "victim.txt"
         elsewhere.write_bytes(b"UNRELATED")
         worker = ExportWorker(_job(self.out))
-        worker._temp_output.symlink_to(elsewhere)
+        self._symlink(worker._temp_output, elsewhere)
         seen = Outcomes(worker)
         _run(worker, FakeProc(PROGRESS, rc=0))
 
@@ -553,6 +561,7 @@ class GroupDExistingDestinationSuccess(_Dest):
         self.assertEqual(self.out.read_bytes(), b"NEW")
         self.assertEqual(self.siblings(), [])
 
+    @unittest.skipIf(os.name == "nt", "POSIX permission bits are unavailable on Windows")
     def test_d2_replacing_a_private_file_keeps_it_private(self) -> None:
         """Promotion swaps the inode, so the destination's own permissions
         would otherwise be replaced by the temp's umask defaults - turning
@@ -568,6 +577,7 @@ class GroupDExistingDestinationSuccess(_Dest):
         self.assertEqual(self.out.read_bytes(), b"NEW")
         self.assertEqual(self.out.stat().st_mode & 0o777, 0o600)
 
+    @unittest.skipIf(os.name == "nt", "POSIX permission bits are unavailable on Windows")
     def test_d3_an_executable_destination_keeps_its_mode_too(self) -> None:
         """Not just the restrictive direction: whatever the user set is
         what the replacement carries."""
@@ -578,6 +588,7 @@ class GroupDExistingDestinationSuccess(_Dest):
 
         self.assertEqual(self.out.stat().st_mode & 0o777, 0o640)
 
+    @unittest.skipIf(os.name == "nt", "POSIX permission bits are unavailable on Windows")
     def test_d4_a_new_destination_keeps_the_ordinary_default(self) -> None:
         """With nothing to inherit from, the encode's own file mode is
         the right answer - no invented policy."""
@@ -593,6 +604,7 @@ class GroupDExistingDestinationSuccess(_Dest):
         self.assertEqual(seen.order, ["finished"])
         self.assertEqual(self.out.stat().st_mode & 0o777, 0o644)
 
+    @unittest.skipIf(os.name == "nt", "POSIX permission bits are unavailable on Windows")
     def test_d5_an_unappliable_mode_blocks_the_replacement(self) -> None:
         """If the destination's restrictions cannot be carried over, the
         replacement must not happen at all.
@@ -633,6 +645,9 @@ class GroupDExistingDestinationSuccess(_Dest):
 
 
 def _xattr_capable(d: Path) -> bool:
+    if not all(hasattr(os, name) for name in
+               ("setxattr", "getxattr", "listxattr", "removexattr")):
+        return False
     probe = d / ".xattr-probe"
     probe.write_bytes(b"")
     try:
@@ -656,6 +671,8 @@ class GroupYPosixMetadata(_Dest):
 
     def setUp(self) -> None:
         super().setUp()
+        if os.name == "nt":
+            self.skipTest("POSIX extended attributes are unavailable on Windows")
         if not _xattr_capable(self.dir):
             self.skipTest("filesystem does not support extended attributes")
 
@@ -798,6 +815,8 @@ class GroupYPosixMetadata(_Dest):
         self.assertEqual(self.out.read_bytes(), b"OLD")
 
 
+@unittest.skipIf(os.name == "nt" or not hasattr(os, "chown"),
+                "POSIX ownership APIs unavailable")
 class GroupYOwnership(_Dest):
     """Ownership is part of the destination's access-control state.
 
@@ -885,7 +904,7 @@ class GroupYSymlink(_Dest):
 
     def _link(self) -> None:
         self.target.write_bytes(b"OLD")
-        self.out.symlink_to(self.target)
+        self._symlink(self.out, self.target)
 
     def test_y11_the_symlink_survives_and_its_target_is_updated(self) -> None:
         self._link()
@@ -922,7 +941,7 @@ class GroupYSymlink(_Dest):
         folder Show-in-folder opens somewhere the user never chose.
         """
         linked_dir = self.dir / "link-to-real"
-        linked_dir.symlink_to(self.target_dir)
+        self._symlink(linked_dir, self.target_dir, target_is_directory=True)
         dest = linked_dir / "movie.mp4"      # the file itself is not a link
         worker = ExportWorker(_job(dest))
 
@@ -945,7 +964,7 @@ class GroupYSymlink(_Dest):
 
         def _retarget() -> None:
             self.out.unlink()
-            self.out.symlink_to(other)
+            self._symlink(self.out, other)
 
         _run(worker, FakeProc(PROGRESS, rc=0, hooks={1: _retarget}),
              writes=b"NEW")
@@ -1199,8 +1218,8 @@ class GroupZWindowsReplace(_Dest):
         # The destination is occupied, so recovery should say so plainly
         # rather than report a restore it never attempted.
         joined = "\n".join(logged)
-        self.assertIn("the file that was there beforehand is preserved", joined)
-        self.assertNotIn("could not be put back", joined)
+        self.assertIn("le fichier qui s’y trouvait auparavant est conservé", joined)
+        self.assertNotIn("Impossible de remettre", joined)
 
     def test_z12_a_probe_failure_during_recovery_keeps_the_original_error(
             self) -> None:
@@ -1257,10 +1276,13 @@ class GroupZWindowsReplace(_Dest):
         made: list[Path] = []
 
         def _fake(replaced, replacement, backup):
-            # The replacement succeeds, but a *different* file ends up at
-            # the backup pathname rather than the replaced one.
+            # Allocate the foreign file before removing the old destination;
+            # otherwise a filesystem may recycle the old inode and make a
+            # new file look identical to the replaced one.
+            foreign = self.dir / "foreign-backup"
+            foreign.write_bytes(b"NOT THE REPLACED FILE")
             real_replace(replacement, replaced)
-            Path(backup).write_bytes(b"NOT THE REPLACED FILE")
+            real_replace(foreign, backup)
             made.append(Path(backup))
 
         with self._win(), unittest.mock.patch.object(
@@ -1357,6 +1379,7 @@ class GroupZWindowsReplace(_Dest):
         self.assertEqual(worker._temp_output.read_bytes(), b"NEW")
         self.assertEqual(self.siblings(), [worker._temp_output])
 
+    @unittest.skipIf(os.name == "nt", "POSIX promotion branch is not used on Windows")
     def test_z4_posix_hosts_never_reach_the_windows_primitive(self) -> None:
         self.out.write_bytes(b"OLD")
         worker = ExportWorker(_job(self.out))
@@ -1379,7 +1402,7 @@ class GroupZWindowsReplace(_Dest):
             exporter_mod, "_replace_file_win32",
             lambda replaced, replacement, backup: os.replace(replacement, replaced),
         ), unittest.mock.patch.object(
-            exporter_mod.os, "listxattr",
+            exporter_mod.os, "listxattr", create=True,
             side_effect=AssertionError("posix metadata carried on windows"),
         ):
             _run(worker, FakeProc(PROGRESS, rc=0), writes=b"NEW")
@@ -1417,7 +1440,7 @@ class GroupFExistingDestinationFailure(_Dest):
         self.assertEqual(seen.order, ["failed"])
         self.assertEqual(seen.cancelled, [])
         self.assertEqual(seen.finished, [])
-        self.assertIn("ffmpeg exited 1", seen.failed[0])
+        self.assertIn("s’est terminé avec le code 1", seen.failed[0])
         self.assertEqual(self.out.read_bytes(), b"OLD")
         self.assertFalse(worker._temp_output.exists())
         self.assertEqual(self.siblings(), [])
@@ -1548,7 +1571,7 @@ class GroupJKPublicationRace(_Dest):
 
         self.assertEqual(seen.order, ["failed"])
         self.assertEqual(proc.terminate_calls, 0)
-        self.assertIn("ffmpeg exited 1", seen.failed[0])
+        self.assertIn("s’est terminé avec le code 1", seen.failed[0])
         self.assertFalse(worker._temp_output.exists())
         self.assertEqual(self.out.read_bytes(), b"OLD")
 
@@ -1644,20 +1667,25 @@ class GroupLPromotionFailure(_Dest):
         # The OS error names the path it could not act on, which is fair
         # diagnostic detail. What must be absent is the claim that the
         # file is sitting there waiting to be recovered.
-        self.assertNotIn("still in", seen.failed[0])
-        self.assertNotIn("The encoded file", seen.failed[0])
+        self.assertNotIn("se trouve toujours", seen.failed[0])
+        self.assertNotIn("Le fichier encodé", seen.failed[0])
 
     def test_l5_an_encode_swapped_for_another_file_is_not_promoted(self) -> None:
         """The reservation records which file it created. If what sits
         there at promotion time is a different one, it is not this run's
-        output and must not be written over the user's destination."""
+        output and must not be written over the user's destination.
+
+        Create the foreign inode before replacing the reserved path: an
+        unlink followed by an immediate create can legitimately recycle the
+        just-freed inode number on some filesystems."""
         self.out.write_bytes(b"OLD")
         worker = ExportWorker(_job(self.out))
         seen = Outcomes(worker)
 
         def _swap() -> None:
-            worker._temp_output.unlink()
-            worker._temp_output.write_bytes(b"SUBSTITUTED")
+            foreign = self.dir / "foreign-encode.mp4"
+            foreign.write_bytes(b"SUBSTITUTED")
+            os.replace(foreign, worker._temp_output)
 
         _run(worker, FakeProc(PROGRESS, rc=0, hooks={1: _swap}), writes=b"NEW")
 
@@ -1725,7 +1753,7 @@ class GroupMNCleanupFailure(_Dest):
 
         self.assertEqual(seen.order, ["failed"])
         self.assertEqual(seen.cancelled, [])
-        self.assertIn("ffmpeg exited 1", seen.failed[0])
+        self.assertIn("s’est terminé avec le code 1", seen.failed[0])
         self.assertIn("Invalid data found", seen.failed[0])
         self.assertEqual(self.out.read_bytes(), b"OLD")
 
@@ -1904,7 +1932,7 @@ class GroupTShowInFolder(_Dest):
         self.w = _win()
         self.addCleanup(self.w.deleteLater)
         unittest.mock.patch.object(
-            app_mod.QMessageBox, "warning", return_value=None).start()
+            app_mod, "_show_warning", return_value=None).start()
         self.opener = unittest.mock.patch.object(app_mod, "_open_local").start()
         self.addCleanup(unittest.mock.patch.stopall)
         self.addCleanup(QApplication.processEvents)
@@ -2089,8 +2117,12 @@ class GroupABCleanupIdentity(_Dest):
     irreversible, so it has to prove the same thing."""
 
     def _swap_temp_during(self, worker: ExportWorker) -> None:
-        worker._temp_output.unlink()
-        worker._temp_output.write_bytes(b"SOMEONE ELSE'S FILE")
+        # Allocate the foreign inode while the owned file still exists so
+        # filesystems that recycle recently freed inode numbers do not make
+        # this adversarial replacement look like the original file.
+        foreign = self.dir / "foreign-temp"
+        foreign.write_bytes(b"SOMEONE ELSE'S FILE")
+        os.replace(foreign, worker._temp_output)
 
     def test_ab1_a_replacement_planted_at_the_temp_path_survives_cleanup(
             self) -> None:
@@ -2116,7 +2148,7 @@ class GroupABCleanupIdentity(_Dest):
 
         # The command line already mentions the temp path, so the guard
         # has to be the explanation itself, not just the name.
-        self.assertIn("no longer the file this export created",
+        self.assertIn("n’est plus le fichier créé par cette exportation",
                       "\n".join(logged))
 
     def test_ab3_the_run_s_own_temp_is_still_removed(self) -> None:
@@ -2135,6 +2167,10 @@ class GroupABCleanupIdentity(_Dest):
         victim = self.dir / "victim.txt"
         victim.write_bytes(b"UNRELATED")
         worker = ExportWorker(_job(self.out))
+
+        probe = self.dir / "symlink-probe"
+        self._symlink(probe, victim)
+        probe.unlink()
 
         def _plant() -> None:
             worker._temp_output.unlink()
@@ -2161,7 +2197,7 @@ class GroupACFailureDiagnostic(_Dest):
         target_dir.mkdir()
         target = target_dir / "actual.mp4"
         target.write_bytes(b"OLD")
-        self.out.symlink_to(target)
+        self._symlink(self.out, target)
 
         worker = ExportWorker(_job(self.out))
         seen = Outcomes(worker)
@@ -2174,7 +2210,7 @@ class GroupACFailureDiagnostic(_Dest):
         self.assertEqual(seen.order, ["failed"])
         self.assertEqual(worker._temp_output.parent, target_dir)
         self.assertIn(str(target_dir), seen.failed[0])
-        self.assertNotIn(f"still in {self.dir} ", seen.failed[0])
+        self.assertNotIn(f"se trouve toujours dans {self.dir} ", seen.failed[0])
 
     def test_ac2_a_probe_that_raises_never_suppresses_the_failure(self) -> None:
         """Building the diagnostic must not become a second failure path:
@@ -2197,7 +2233,7 @@ class GroupACFailureDiagnostic(_Dest):
 
         self.assertEqual(seen.order, ["failed"])
         self.assertEqual(len(seen.failed), 1)
-        self.assertIn("could not be moved into place", seen.failed[0])
+        self.assertIn("n’a pas pu être placé à l’emplacement prévu", seen.failed[0])
         self.assertEqual(self.out.read_bytes(), b"OLD")
 
     def test_ac3_a_vanishing_encode_during_probing_is_survivable(self) -> None:
@@ -2215,7 +2251,7 @@ class GroupACFailureDiagnostic(_Dest):
             _run(worker, FakeProc(PROGRESS, rc=0), writes=b"NEW")
 
         self.assertEqual(seen.order, ["failed"])
-        self.assertNotIn("The encoded file", seen.failed[0])
+        self.assertNotIn("Le fichier encodé", seen.failed[0])
 
 
 # --- Group V: structural guards ---------------------------------------
@@ -2242,8 +2278,18 @@ class GroupVStructure(_Dest):
         self.assertEqual(re.findall(r"os\.replace\((\w+), (\w+)\)", src),
                          [("temp", "final")])
         self.assertIn("_restore_replaced_file(backup, final)", src)
-        for banned in ("shutil.copy", "shutil.move", ".rename("):
-            self.assertNotIn(banned, src)
+        calls = [
+            node for node in ast.walk(ast.parse(src))
+            if isinstance(node, ast.Call)
+        ]
+        targets = [ast.unparse(node.func) for node in calls]
+        for banned in ("shutil.copy", "shutil.move"):
+            self.assertNotIn(banned, targets)
+        self.assertFalse(
+            any(isinstance(node.func, ast.Attribute) and node.func.attr == "rename"
+                for node in calls),
+            "rename would bypass the guarded replacement boundary",
+        )
 
     def test_v4_the_metadata_helper_only_ever_writes_to_the_encode(self) -> None:
         """It is handed the file about to be replaced. Reading it is the

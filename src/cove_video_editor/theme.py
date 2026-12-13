@@ -1,4 +1,4 @@
-"""Cove Video Editor theme — palette + QSS for the v2.0 redesign.
+"""BOITIER VIDEO TOOL theme — palette + QSS inherited from the v2.0 redesign.
 
 Matches cove-nexus / cove-video-downloader: dark teal accent, Inter body
 font, JetBrains Mono for timecodes and numeric labels, 12 px rounded panels.

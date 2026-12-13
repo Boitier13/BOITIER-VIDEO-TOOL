@@ -102,11 +102,11 @@ IMAGE_ASSET_DURATION_CAP = 600.0
 
 @dataclass(slots=True)
 class SubtitleTrack:
-    """Burn-in subtitle source and its Cove styling/sync settings.
+    """Burn-in subtitle source and its BOITIER styling/sync settings.
 
     SRT/VTT cues are parsed into ``cues`` and rendered with this style in
     both the live preview and export. ASS/SSA remain native source scripts
-    for export, preserving their authored events and styles; Cove does not
+    for export, preserving their authored events and styles; BOITIER does not
     parse them for preview or in-app style editing.
 
     For cue-rendered exports, ``position="bottom"`` uses libass alignment

@@ -1,0 +1,116 @@
+name: tests
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.12']
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-test.txt
+            pyproject.toml
+
+      - name: Install Qt and media runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            ffmpeg \
+            gstreamer1.0-plugins-base \
+            libdbus-1-3 \
+            libegl1 \
+            libgl1 \
+            libxcb-cursor0 \
+            libxcb-icccm4 \
+            libxcb-keysyms1 \
+            libxcb-shape0 \
+            libxcb-xinerama0 \
+            libxkbcommon0 \
+            libxkbcommon-x11-0
+
+      - name: Install Python dependencies and project
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-test.txt
+          python -m pip install -e .
+
+      - name: Smoke-test installed console entry point
+        run: boitier-video-tool --help
+
+      - name: Run test suite
+        env:
+          PYTHONPATH: src
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set +e
+          python -m pytest -q --junitxml=pytest-results.xml
+          result=$?
+          if [ "$result" -ne 0 ]; then
+            python - <<'PY'
+          from xml.etree import ElementTree
+          from pathlib import Path
+
+          report = Path("pytest-results.xml")
+          failures = []
+          if report.exists():
+              root = ElementTree.parse(report).getroot()
+              for case in root.iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is None:
+                      continue
+                  detail = failure.get("message", "").strip()
+                  if not detail:
+                      detail = (failure.text or "").strip().splitlines()[-1:]
+                      detail = detail[0] if detail else "(no failure detail)"
+                  detail = " ".join(detail.split())[:500]
+                  failures.append(
+                      f"{case.get('classname', '')}::{case.get('name', '')}: {detail}"
+                  )
+          if failures:
+              for failure in failures[:40]:
+                  message = failure.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::error title=pytest failure::{message}")
+              if len(failures) > 40:
+                  print(f"::error title=pytest failures::{len(failures) - 40} more omitted")
+          else:
+              print("::error title=pytest failure::pytest failed without a JUnit failure report")
+          PY
+          fi
+          exit "$result"
+
+      - name: Smoke-test every supported export format
+        if: matrix.python-version == '3.12'
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONPATH: src
+        run: python scripts/smoke-export-formats.py

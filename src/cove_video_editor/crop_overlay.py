@@ -33,7 +33,7 @@ def compact_preset_label(preset_name: str) -> str:
     The registry above stays the single source of preset truth.
     """
     if CROP_ASPECT_PRESETS.get(preset_name) is None:
-        return "Active"
+        return "Actif"
     return preset_name.split(" ")[0]
 
 

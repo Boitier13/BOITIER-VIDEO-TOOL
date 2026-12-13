@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+from functools import lru_cache
 from pathlib import Path
 import shutil
 import stat
@@ -12,6 +13,30 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ("scripts/build-release.sh", "scripts/build-windows-wine.sh")
+
+
+@lru_cache(maxsize=1)
+def _bash_available() -> bool:
+    """Distinguish a real Bash from Windows' WSL launcher shim.
+
+    ``shutil.which`` can find ``bash.exe`` even when WSL has no distribution
+    installed. Treat that as unavailable so Bash-only packaging tests are
+    reported as skipped instead of failing for an absent runtime.
+    """
+    if os.name == "nt":
+        return False
+    binary = shutil.which("bash")
+    if not binary:
+        return False
+    try:
+        result = subprocess.run(
+            [binary, "--version"], capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and "GNU bash" in (result.stdout + result.stderr)
+
+
 ORACLE = {"schema": 1, "tag": "2026.08.19", "assets": {
     "windows-x86_64": {"name": "yt-dlp.exe", "sha256": "66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a"},
     "linux-x86_64": {"name": "yt-dlp_linux", "sha256": "58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a"}}}
@@ -42,8 +67,8 @@ def block(script):
 
 @pytest.mark.parametrize("script", SCRIPTS)
 def test_bash_syntax(script):
-    if not shutil.which("bash"):
-        pytest.skip("bash unavailable")
+    if not _bash_available():
+        pytest.skip("a working Bash runtime is unavailable")
     result = subprocess.run(["bash", "-n", str(ROOT / script)], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
@@ -66,8 +91,8 @@ def test_powershell_static_structure_only():
     "bool-schema", "uppercase-sha", "tag-control",
     "cache-valid", "cache-invalid", "cache-invalid-bad"))
 def test_verified_fetch(tmp_path, script, platform, case, umask="022"):
-    if not shutil.which("bash"):
-        pytest.skip("bash unavailable")
+    if not _bash_available():
+        pytest.skip("a working Bash runtime is unavailable")
     fetch = block(script)
     payload = b"complete synthetic executable\n"
     expected = hashlib.sha256(payload).hexdigest()

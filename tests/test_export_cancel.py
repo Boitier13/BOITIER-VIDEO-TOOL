@@ -277,7 +277,7 @@ class TerminalOutcomeTests(_TempOut):
         self.assertEqual(seen.order, ["failed"])
         self.assertEqual(seen.cancelled, [])
         self.assertEqual(seen.finished, [])
-        self.assertIn("ffmpeg exited 1", seen.failed[0])
+        self.assertIn("s’est terminé avec le code 1", seen.failed[0])
 
     def test_a_cancel_after_a_nonzero_exit_cannot_hide_the_failure(self) -> None:
         """ffmpeg has already died nonzero when Cancel is clicked.
@@ -413,7 +413,7 @@ class StartupPublicationRaceTests(_TempOut):
         self.assertEqual(seen.cancelled, [])
         self.assertEqual(seen.finished, [])
         self.assertEqual(proc.terminate_calls, 0)
-        self.assertIn("ffmpeg exited 1", seen.failed[0])
+        self.assertIn("s’est terminé avec le code 1", seen.failed[0])
 
     def test_startup_cancel_of_a_live_child_is_a_cancellation(self) -> None:
         _worker, seen, proc = self._race(child="live")
@@ -589,7 +589,7 @@ class _WinCase(unittest.TestCase):
         self.w = _win()
         self.addCleanup(self.w.deleteLater)
         self.warn = unittest.mock.patch.object(
-            app_mod.QMessageBox, "warning", return_value=None,
+            app_mod, "_show_warning", return_value=None,
         ).start()
         self.addCleanup(unittest.mock.patch.stopall)
 
@@ -604,11 +604,11 @@ class CancelUiTests(_WinCase):
     def test_cancelled_status_and_log_are_neutral(self) -> None:
         self.w._on_export_cancelled()
 
-        self.assertEqual(self.w.status.currentMessage(), "Export cancelled")
+        self.assertEqual(self.w.status.currentMessage(), "Exportation annulée")
         text = self.log_text()
-        self.assertIn("Export cancelled", text)
+        self.assertIn("Exportation annulée", text)
         self.assertNotIn("✗", text)
-        self.assertNotIn("Failed", text)
+        self.assertNotIn("Échec", text)
 
     def test_cancellation_shows_no_modal(self) -> None:
         self.w._on_export_cancelled()
@@ -649,7 +649,7 @@ class FailureUiRegressionTests(_WinCase):
         self.w._on_export_failed("ffmpeg exited 1: bad codec")
 
         self.assertTrue(
-            self.w.status.currentMessage().startswith("Failed: ffmpeg exited 1")
+            self.w.status.currentMessage().startswith("Échec : ffmpeg exited 1")
         )
         self.assertIn("✗ ffmpeg exited 1", self.log_text())
         self.assertTrue(self.w.details_btn.isChecked())
@@ -668,7 +668,7 @@ class SuccessStatSafetyTests(_WinCase):
             out.write_bytes(b"\x00" * 2048)
             self.w._on_export_done(out)
 
-        self.assertIn("Saved clip.mp4 (2.0 KB)", self.log_text())
+        self.assertIn("Enregistré : clip.mp4 (2.0 Ko)", self.log_text())
 
     def test_success_survives_the_output_disappearing(self) -> None:
         out = Path("/nonexistent-cove/gone.mp4")
@@ -676,8 +676,8 @@ class SuccessStatSafetyTests(_WinCase):
 
         text = self.log_text()
         self.assertIn("gone.mp4", text)
-        self.assertNotIn("KB", text)
-        self.assertNotIn("MB", text)
+        self.assertNotIn("Ko", text)
+        self.assertNotIn("Mo", text)
         self.assertEqual(self.w.progress.value(), 100)
 
 

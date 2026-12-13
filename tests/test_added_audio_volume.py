@@ -24,7 +24,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
 
 from cove_video_editor import app as app_mod  # noqa: E402
 from cove_video_editor import timeline_widget as tw  # noqa: E402
@@ -201,13 +201,13 @@ class AddedAudioBadgeTextTests(unittest.TestCase):
     # B5
     def test_b5_mute_wins_over_a_non_default_volume(self) -> None:
         self.assertEqual(
-            added_audio_volume_badge(_added(volume=0.5, muted=True)), "Muted",
+            added_audio_volume_badge(_added(volume=0.5, muted=True)), "Muet",
         )
 
     # B6
     def test_b6_mute_wins_over_the_default_volume(self) -> None:
         self.assertEqual(
-            added_audio_volume_badge(_added(volume=1.0, muted=True)), "Muted",
+            added_audio_volume_badge(_added(volume=1.0, muted=True)), "Muet",
         )
 
     # B7
@@ -306,9 +306,14 @@ class AddedAudioVolumeMuteIndependenceTests(unittest.TestCase):
 
     def _set_volume(self, pct: int) -> None:
         """Drive the real volume action, scripting only its modal dialog."""
-        with unittest.mock.patch.object(
-            app_mod.QInputDialog, "getInt",
-            staticmethod(lambda *a, **k: (pct, True)),
+        with (
+            unittest.mock.patch.object(
+                app_mod.QInputDialog, "exec",
+                return_value=QDialog.DialogCode.Accepted,
+            ),
+            unittest.mock.patch.object(
+                app_mod.QInputDialog, "intValue", return_value=pct,
+            ),
         ):
             self.win._on_added_audio_volume_requested(self.audio.id)
 
@@ -527,8 +532,8 @@ class AddedAudioMuteMenuTests(unittest.TestCase):
     def test_g1_unmuted_audio_offers_mute(self) -> None:
         labels = self._open()
 
-        self.assertIn("Mute Audio", labels)
-        self.assertNotIn("Unmute Audio", labels)
+        self.assertIn("Couper le son", labels)
+        self.assertNotIn("Rétablir le son", labels)
 
     # G2
     def test_g2_muted_audio_offers_unmute(self) -> None:
@@ -536,12 +541,12 @@ class AddedAudioMuteMenuTests(unittest.TestCase):
 
         labels = self._open()
 
-        self.assertIn("Unmute Audio", labels)
-        self.assertNotIn("Mute Audio", labels)
+        self.assertIn("Rétablir le son", labels)
+        self.assertNotIn("Couper le son", labels)
 
     # G3
     def test_g3_choosing_mute_emits_the_request_without_mutating(self) -> None:
-        self._open(choose="Mute Audio")
+        self._open(choose="Couper le son")
 
         self.assertEqual(self.mute_requests, [self.audio.id])
         # The widget must not own the model: MainWindow snapshots and writes.
@@ -550,7 +555,7 @@ class AddedAudioMuteMenuTests(unittest.TestCase):
     def test_g3b_choosing_unmute_emits_the_same_request(self) -> None:
         self.audio.muted = True
 
-        self._open(choose="Unmute Audio")
+        self._open(choose="Rétablir le son")
 
         self.assertEqual(self.mute_requests, [self.audio.id])
         self.assertIs(self.audio.muted, True)
@@ -559,12 +564,12 @@ class AddedAudioMuteMenuTests(unittest.TestCase):
     def test_g4_the_existing_audio_actions_are_untouched(self) -> None:
         labels = self._open()
 
-        for wanted in ("Volume...", "Replace original audio",
-                       "Remove This Audio Clip"):
+        for wanted in ("Volume…", "Remplacer l’audio d’origine",
+                       "Supprimer ce clip audio"):
             self.assertIn(wanted, labels)
 
     def test_g4b_volume_action_still_dispatches(self) -> None:
-        self._open(choose="Volume...")
+        self._open(choose="Volume…")
 
         self.assertEqual(self.volume_requests, [self.audio.id])
         self.assertEqual(self.mute_requests, [])
@@ -604,7 +609,7 @@ class AddedAudioBadgePaintTests(unittest.TestCase):
     def test_h3_muted_item_paints_the_muted_badge(self) -> None:
         self.audio.muted = True
 
-        self.assertEqual(added_audio_volume_badge(self.audio), "Muted")
+        self.assertEqual(added_audio_volume_badge(self.audio), "Muet")
         self._repaint()
 
     # H4
@@ -636,7 +641,7 @@ class AddedAudioBadgePaintTests(unittest.TestCase):
 
         self._repaint()
 
-        self.assertEqual(added_audio_volume_badge(self.audio), "Muted")
+        self.assertEqual(added_audio_volume_badge(self.audio), "Muet")
 
 
 # ---- Group I: clone / snapshot ---------------------------------------------

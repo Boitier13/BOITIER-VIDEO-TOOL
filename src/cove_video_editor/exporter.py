@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 
 RESOLUTION_PRESETS = (
-    ("Auto (First Clip)", None),
+    ("Automatique (premier clip)", None),
     ("3840 × 2160", (3840, 2160)),
     ("1920 × 1080", (1920, 1080)),
     ("1280 × 720", (1280, 720)),
@@ -238,7 +238,7 @@ def _file_identity(path: Path) -> tuple[int, int]:
     """
     st = os.lstat(path)
     if not stat.S_ISREG(st.st_mode):
-        raise OSError(f"{path.name} is not a regular file")
+        raise OSError(f"{path.name} n’est pas un fichier ordinaire")
     return (st.st_dev, st.st_ino)
 
 
@@ -636,14 +636,14 @@ class ExportWorker(QObject):
                 return
             except OSError as exc:
                 self.log.emit(
-                    f"{final.name} could not be put back after a failed "
-                    f"replacement ({exc}); the previous file is preserved "
-                    f"as {backup.name}"
+                    f"Impossible de remettre {final.name} à sa place après l’échec du "
+                    f"remplacement ({exc}); le fichier précédent est conservé "
+                    f"sous le nom {backup.name}"
                 )
                 return
         self.log.emit(
-            f"the replacement of {final.name} failed; the file that was "
-            f"there beforehand is preserved as {backup.name}"
+            f"Le remplacement de {final.name} a échoué; le fichier qui s’y "
+            f"trouvait auparavant est conservé sous le nom {backup.name}"
         )
 
     def _discard_backup(self, final: Path, backup: Path,
@@ -663,24 +663,24 @@ class ExportWorker(QObject):
         try:
             if replaced_identity is None or _file_identity(backup) != replaced_identity:
                 self.log.emit(
-                    f"{backup.name} is not the file that was replaced, so "
-                    f"it has been left in place"
+                    f"{backup.name} n’est pas le fichier remplacé; il a donc été laissé "
+                    f"en place"
                 )
                 return
         except FileNotFoundError:
             return
         except OSError as exc:
             self.log.emit(
-                f"could not check the temporary backup of "
-                f"{final.name}: {exc}"
+                f"Impossible de vérifier la copie de sauvegarde temporaire de "
+                f"{final.name} : {exc}"
             )
             return
         try:
             backup.unlink(missing_ok=True)
         except OSError as exc:
             self.log.emit(
-                f"could not remove the temporary backup of "
-                f"{final.name}: {exc}"
+                f"Impossible de supprimer la copie de sauvegarde temporaire de "
+                f"{final.name} : {exc}"
             )
 
     def _reserve_temp(self) -> None:
@@ -727,9 +727,9 @@ class ExportWorker(QObject):
         current = _resolve_destination(self._job.output)
         if current != self._promotion_target:
             raise OSError(
-                f"{self._job.output.name} no longer points at "
-                f"{self._promotion_target}, so the export was not moved "
-                f"into place"
+                f"{self._job.output.name} ne pointe plus vers "
+                f"{self._promotion_target}; l’exportation n’a donc pas été "
+                f"placée à cet emplacement"
             )
 
     def _verify_encode(self) -> None:
@@ -745,17 +745,17 @@ class ExportWorker(QObject):
         empty file.
         """
         if self._temp_identity is None:
-            raise OSError("the export never reserved an output file")
+            raise OSError("Aucun fichier de sortie n’a été réservé pour l’exportation.")
         st = os.lstat(self._temp_output)
         if not stat.S_ISREG(st.st_mode):
-            raise OSError(f"{self._temp_output.name} is no longer a regular file")
+            raise OSError(f"{self._temp_output.name} n’est plus un fichier ordinaire")
         if (st.st_dev, st.st_ino) != self._temp_identity:
             raise OSError(
-                f"{self._temp_output.name} was replaced by a different file "
-                f"while the export was running"
+                f"{self._temp_output.name} a été remplacé par un autre fichier "
+                f"pendant l’exportation"
             )
         if st.st_size == 0:
-            raise OSError("ffmpeg reported success but produced no output")
+            raise OSError("ffmpeg a signalé une réussite, mais n’a produit aucun fichier.")
 
     def _promotion_failure_message(self, exc: OSError) -> str:
         """Explain a failed promotion, and only promise what is there.
@@ -765,7 +765,7 @@ class ExportWorker(QObject):
         lands here too, and sending the user after a file that does not
         exist wastes their time at the least helpful moment.
         """
-        msg = f"the export finished but could not be moved into place: {exc}"
+        msg = f"L’exportation est terminée, mais le fichier n’a pas pu être placé à l’emplacement prévu : {exc}"
         # Only worth pointing at if there is a real encode there. An
         # empty reservation is nothing to recover.
         #
@@ -781,8 +781,8 @@ class ExportWorker(QObject):
         if retained:
             # The temp sits beside the *resolved* destination, which is
             # not `job.output`'s folder when that path is a symlink.
-            msg += (f". The encoded file is still in "
-                    f"{self._temp_output.parent} as {self._temp_output.name}")
+            msg += (f". Le fichier encodé se trouve toujours dans "
+                    f"{self._temp_output.parent}, sous le nom {self._temp_output.name}")
         return msg
 
     def _discard_temp(self) -> None:
@@ -815,23 +815,23 @@ class ExportWorker(QObject):
             return
         except OSError as exc:
             self.log.emit(
-                f"could not check the temporary export file "
-                f"{self._temp_output.name}: {exc}"
+                f"Impossible de vérifier le fichier temporaire d’exportation "
+                f"{self._temp_output.name} : {exc}"
             )
             return
         if (not stat.S_ISREG(st.st_mode)
                 or (st.st_dev, st.st_ino) != self._temp_identity):
             self.log.emit(
-                f"{self._temp_output.name} is no longer the file this "
-                f"export created, so it has been left alone"
+                f"{self._temp_output.name} n’est plus le fichier créé par cette "
+                f"exportation; il a donc été laissé en place"
             )
             return
         try:
             self._temp_output.unlink(missing_ok=True)
         except OSError as exc:
             self.log.emit(
-                f"could not remove the temporary export file "
-                f"{self._temp_output.name}: {exc}"
+                f"Impossible de supprimer le fichier temporaire d’exportation "
+                f"{self._temp_output.name} : {exc}"
             )
 
     def _emit_abnormal(self, exc: Exception) -> None:
@@ -894,7 +894,7 @@ class ExportWorker(QObject):
         clips = sort_clips(job.clips)
         spec = ff.EXPORT_FORMATS.get(job.fmt_key)
         if spec is None:
-            raise RuntimeError(f"unknown format {job.fmt_key!r}")
+            raise RuntimeError(f"Format d’exportation inconnu : {job.fmt_key!r}")
 
         is_audio_only = spec["vcodec"] is None
         needs_audio = spec["acodec"] is not None
@@ -902,7 +902,7 @@ class ExportWorker(QObject):
         # Video/Project export still needs at least one clip. Audio-only
         # export may run on standalone added-audio tracks with no clips.
         if not clips and not (is_audio_only and job.audio_tracks):
-            raise RuntimeError("no clips to export")
+            raise RuntimeError("Aucun clip à exporter.")
 
         # Build the list of segments on the timeline: either a clip, or a gap
         # (black + silent). Gaps between clips are filled with `color` /
@@ -1080,19 +1080,19 @@ class ExportWorker(QObject):
         # concat across all segments
         n = len(segments)
         if n == 0:
-            raise RuntimeError("empty timeline")
+            raise RuntimeError("La chronologie est vide.")
 
         v_out: str | None = None
         a_out: str | None = None
         if not is_audio_only:
             if len(v_labels) != n:
                 raise RuntimeError(
-                    f"internal export error: expected {n} video labels, got {len(v_labels)}"
+                    f"Erreur interne d’exportation : {n} étiquettes vidéo attendues, {len(v_labels)} obtenues"
                 )
             if needs_audio:
                 if len(a_labels) != n:
                     raise RuntimeError(
-                        f"internal export error: expected {n} audio labels, got {len(a_labels)}"
+                        f"Erreur interne d’exportation : {n} étiquettes audio attendues, {len(a_labels)} obtenues"
                     )
                 # Concat expects inputs interleaved per segment: v0,a0,v1,a1,...
                 # NOT all-video-then-all-audio (which causes type-mismatch errors).
@@ -1108,7 +1108,7 @@ class ExportWorker(QObject):
         else:
             if len(a_labels) != n:
                 raise RuntimeError(
-                    f"internal export error: expected {n} audio labels, got {len(a_labels)}"
+                    f"Erreur interne d’exportation : {n} étiquettes audio attendues, {len(a_labels)} obtenues"
                 )
             parts.append(f"{_join_filter_labels(a_labels)}concat=n={n}:v=0:a=1[ac]")
             a_out = "ac"
@@ -1306,7 +1306,7 @@ class ExportWorker(QObject):
         # join above cannot convert a genuine failure into a cancellation.
         if rc != 0 and not self._cancel_claimed:
             err = "\n".join(stderr_lines).strip()
-            raise RuntimeError(f"ffmpeg exited {rc}: {err[-600:]}")
+            raise RuntimeError(f"ffmpeg s’est terminé avec le code {rc} : {err[-600:]}")
 
     def _update_eta(self, overall_pct: float) -> None:
         if overall_pct < 2.0:
@@ -1437,9 +1437,9 @@ def _audio_only_duration(audio_tracks: list[AudioTrack]) -> float:
     for t in audio_tracks:
         if t.duration <= 0:
             raise RuntimeError(
-                "cannot determine audio-only export duration: added-audio "
-                "track has no explicit duration and there are no video "
-                "clips to derive the timeline length from"
+                "Impossible de déterminer la durée de l’export audio seul : "
+                "la piste audio ajoutée n’a pas de durée explicite et aucun clip "
+                "vidéo ne permet de calculer la durée de la chronologie."
             )
         ends.append(max(0.0, t.offset) + t.duration)
     return max(0.01, max(ends))
@@ -1463,7 +1463,7 @@ def _join_filter_labels(labels: list[str]) -> str:
     """Return ffmpeg link labels, accepting only generated filter labels."""
     for label in labels:
         if _FILTER_LABEL_RE.fullmatch(label) is None:
-            raise RuntimeError(f"internal export error: invalid concat label {label!r}")
+            raise RuntimeError(f"Erreur interne d’exportation : étiquette de concaténation invalide {label!r}")
     return "".join(f"[{label}]" for label in labels)
 
 

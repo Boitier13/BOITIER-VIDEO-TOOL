@@ -162,9 +162,9 @@ class ExporterFiltergraphTests(unittest.TestCase):
             self.assertIn("format=yuv420p", part)
 
     def test_concat_label_join_rejects_raw_input_labels(self) -> None:
-        with self.assertRaisesRegex(RuntimeError, "invalid concat label"):
+        with self.assertRaisesRegex(RuntimeError, "étiquette de concaténation invalide"):
             _join_filter_labels(["v0", "2"])
-        with self.assertRaisesRegex(RuntimeError, "invalid concat label"):
+        with self.assertRaisesRegex(RuntimeError, "étiquette de concaténation invalide"):
             _join_filter_labels(["v0", "0:v"])
 
     def test_image_clip_silence_uses_48k_by_default(self) -> None:
@@ -320,7 +320,7 @@ class ExporterFiltergraphTests(unittest.TestCase):
         )
         worker = ExportWorker(job)
 
-        with self.assertRaisesRegex(RuntimeError, "no clips to export"):
+        with self.assertRaisesRegex(RuntimeError, "Aucun clip à exporter"):
             worker._build_command()
 
 

@@ -1,4 +1,4 @@
-# Cove Video Editor
+# BOITIER VIDEO TOOL
 
 A lightweight offline video editor - a VideoPad-style timeline with multi-clip
 video, multiple audio tracks, trim / split / crop / region operations,
@@ -6,20 +6,31 @@ burn-in subtitles, and a one-shot ffmpeg export. Built with
 [PySide6](https://wiki.qt.io/Qt_for_Python). Fully offline, no cloud, no
 accounts.
 
+BOITIER VIDEO TOOL is an independently maintained derivative of
+[Cove Video Editor](https://github.com/Sin213/cove-video-editor). The original
+MIT license and copyright notice remain in `LICENSE`. The internal Python
+import package (`cove_video_editor`) and `.coveproj` format are retained for
+compatibility.
+
 One codebase, native builds for Windows and Linux: a Windows installer and
-portable exe, plus a Linux AppImage and `.deb`. Every `v*` tag cuts all four
-artifacts via GitHub Actions.
+portable exe, plus a Linux AppImage and `.deb`. A `v*` tag runs the test suite
+and export smoke test, builds all four artifacts, and smoke-checks package
+startup on clean Linux and Windows runners before staging a draft GitHub Release.
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-orange?style=flat-square&logo=python)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-informational?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)
-![Version](https://img.shields.io/badge/release-v2.5.0-5eead4?style=flat-square)
+![Inherited baseline](https://img.shields.io/badge/inherited%20baseline-v2.5.0-informational?style=flat-square)
 
-![Cove Video Editor](docs/screenshot.png)
+> **Screenshot:** `docs/screenshot.png` is an inherited Cove-branded capture
+> and is intentionally not shown until a BOITIER-branded capture is available.
 
 ---
 
-## What's new in v2.5.0
+## Inherited v2.5.0 baseline
+
+The numbered history below describes the upstream Cove codebase and is retained for context; BOITIER-specific changes begin with this independent project.
+
 
 - **Open a project from the command line** - `--project <file>` opens a
   `.coveproj` on launch. See
@@ -67,7 +78,7 @@ artifacts via GitHub Actions.
   downloaded via `yt-dlp` and dropped straight onto the timeline at the
   playhead. No detour through the OS file manager.
   Builds bundle yt-dlp 2026.08.19 with SHA-256 verification (Linux x86_64 and
-  Windows x86_64). Cove selects its bundled copy automatically; source installs
+  Windows x86_64). BOITIER VIDEO TOOL selects its bundled copy automatically; source installs
   can use an installed yt-dlp when no bundle is present.
 - **Editor-friendly MP4 preference** - the downloader prefers H.264 video
   with AAC audio in an MP4 container so the result imports cleanly into
@@ -81,14 +92,15 @@ artifacts via GitHub Actions.
 ## What's new in v2.0.0 - The Redesign
 
 v2.0.0 is a ground-up visual redesign. Every pixel of the editor has been
-rethought to match the Cove family aesthetic (Nexus / Downloader) - the
+rethought to inherit the original Cove family aesthetic (Nexus / Downloader) - the
 editing model and ffmpeg pipeline underneath are unchanged, just cleaner
 and more legible on top.
 
 **New look**
 
-- **Frameless window with custom titlebar** - Cove skull badge on the left,
-  centered title + version pill, minimize / maximize / close on the right.
+- **Frameless window with custom titlebar** - the BOITIER video-camera mark
+  replaces the inherited Cove skull art; centered title + version pill,
+  minimize / maximize / close on the right.
   Edge-drag resize handled via `QWindow.startSystemResize` so X11, Wayland,
   and Windows all behave correctly.
 - **Dark teal palette** - `#0b1013` background, `#5eead4` accent, Inter for
@@ -220,7 +232,7 @@ and more legible on top.
   it the active burn-in track.
 - **ASS / SSA import and burn-in** - the original script is passed to
   libass for export, preserving its dialogue events and authored styling.
-  Cove's live preview and Sync/Style controls are unavailable for these
+  BOITIER VIDEO TOOL's live preview and Sync/Style controls are unavailable for these
   formats; pre-sync them in a subtitle editor.
 - **Live preview** for SRT / VTT at the playhead, exactly matching what
   libass burns into the export (1:1 - same font, size, position, outline).
@@ -247,15 +259,16 @@ and more legible on top.
 
 ## Install a prebuilt release
 
-Head to the [Releases page](https://github.com/Sin213/cove-video-editor/releases)
-and grab the artifact for your OS:
+Validated BOITIER artifacts are attached to the
+[BOITIER Releases page](https://github.com/Boitier13/BOITIER-VIDEO-TOOL/releases).
+Tag builds remain drafts until they are reviewed and published:
 
 | OS      | Artifact                                      | Notes                                        |
 | ------- | --------------------------------------------- | -------------------------------------------- |
-| Windows | `cove-video-editor-<version>-Setup.exe`       | Inno Setup installer (Start Menu + Desktop)  |
-| Windows | `cove-video-editor-<version>-Portable.exe`    | Single-file, no install                      |
-| Linux   | `Cove-Video-Editor-<version>-x86_64.AppImage` | `chmod +x` and run                           |
-| Linux   | `cove-video-editor_<version>_amd64.deb`       | `sudo apt install ./cove-video-editor_*.deb` |
+| Windows | `boitier-video-tool-<version>-Setup.exe`       | Inno Setup installer (Start Menu + Desktop)  |
+| Windows | `boitier-video-tool-<version>-Portable.exe`    | Single-file, no install                      |
+| Linux   | `BOITIER-VIDEO-TOOL-<version>-x86_64.AppImage` | `chmod +x` and run                           |
+| Linux   | `boitier-video-tool_<version>_amd64.deb`       | `sudo apt install ./boitier-video-tool_*.deb` |
 
 `ffmpeg` and `ffprobe` are **bundled inside every artifact** - no additional
 installs needed.
@@ -320,10 +333,11 @@ PYTHONPATH=src python3 -m cove_video_editor --project="/absolute/path/my project
 PYTHONPATH=src python3 -m cove_video_editor --help
 ```
 
-Relative paths use the directory where you launch Cove. For a filename starting
-with `-`, use the equals form: `--project=-draft.coveproj`. Starting without
-arguments still works; each run starts a separate Cove process. Qt options such
-as `-platform offscreen`, `--platform offscreen` and `-style fusion` pass through.
+Relative paths use the directory where you launch BOITIER VIDEO TOOL. For a
+filename starting with `-`, use the equals form: `--project=-draft.coveproj`.
+Starting without arguments still works; each run starts a separate BOITIER
+VIDEO TOOL process. Qt options such as `-platform offscreen`,
+`--platform offscreen` and `-style fusion` pass through.
 Unknown options or stray arguments are rejected with exit code 2.
 
 You can also use **Project -> Open Project...** in the GUI. **Save** updates the
@@ -351,7 +365,7 @@ $env:PYTHONPATH = "src"
 
 ---
 
-## Building release artifacts yourself
+## Building BOITIER VIDEO TOOL artifacts yourself
 
 PyInstaller can't cross-compile natively, so the recipe depends on your host.
 Both Linux scripts download ffmpeg automatically.
@@ -359,13 +373,13 @@ Both Linux scripts download ffmpeg automatically.
 ### Linux - AppImage + .deb
 
 ```bash
-VERSION=2.2.0 bash scripts/build-release.sh
+VERSION=2.5.0 bash scripts/build-release.sh
 # Output in release/:
-#   Cove-Video-Editor-2.2.0-x86_64.AppImage
-#   cove-video-editor_2.2.0_amd64.deb
+#   BOITIER-VIDEO-TOOL-2.5.0-x86_64.AppImage
+#   boitier-video-tool_2.5.0_amd64.deb
 ```
 
-`SKIP_DEB=1 VERSION=2.2.0 bash scripts/build-release.sh` builds just the
+`SKIP_DEB=1 VERSION=2.5.0 bash scripts/build-release.sh` builds just the
 AppImage.
 
 ### Windows - Setup.exe + Portable.exe (native)
@@ -374,30 +388,57 @@ Requires [Inno Setup 6](https://jrsoftware.org/isdl.php) (pre-installed on
 GitHub Actions' `windows-latest`).
 
 ```powershell
-.\build.ps1 -Version 2.2.0
+.\build.ps1 -Version 2.5.0
 # Output in release\:
-#   cove-video-editor-2.2.0-Setup.exe
-#   cove-video-editor-2.2.0-Portable.exe
+#   boitier-video-tool-2.5.0-Setup.exe
+#   boitier-video-tool-2.5.0-Portable.exe
 ```
 
 ### Windows - Setup.exe + Portable.exe (from Linux, via Wine)
 
-`scripts/build-windows-wine.sh` provisions a dedicated `$HOME/.wine-covebuild`
-prefix on first run: Python 3.12 for Windows, PySide6, Pillow, PyInstaller,
-and Inno Setup 6. Subsequent runs reuse the prefix.
+`scripts/build-windows-wine.sh` reuses the legacy build-only prefix
+`$HOME/.wine-covebuild` to preserve existing local setup. On first run it
+provisions Python 3.12 for Windows, PySide6, Pillow, PyInstaller, and Inno
+Setup 6; subsequent runs reuse those tools.
 
 ```bash
-VERSION=2.2.0 bash scripts/build-windows-wine.sh
+VERSION=2.5.0 bash scripts/build-windows-wine.sh
 # Output in release/:
-#   cove-video-editor-2.2.0-Setup.exe
-#   cove-video-editor-2.2.0-Portable.exe
+#   boitier-video-tool-2.5.0-Setup.exe
+#   boitier-video-tool-2.5.0-Portable.exe
 ```
 
 ### Automated release via GitHub Actions
 
-Push a tag matching `v*` (e.g. `v2.2.0`) and `.github/workflows/release.yml`
-runs the Linux + Windows jobs in parallel and attaches all four artifacts to
-the GitHub Release created for the tag.
+Push a tag matching `v*` (for example, `v2.5.0`) to run
+`.github/workflows/release.yml`. It reuses the unit and export smoke tests,
+builds both platforms, then smoke-installs/starts the AppImage, `.deb`, Setup,
+and Portable packages on fresh runners. Only after those checks pass does it
+create a draft GitHub Release; publishing that draft is a deliberate review step.
+
+### Tests and clean-runner checks
+
+`.github/workflows/tests.yml` runs on branch pushes and pull requests, testing
+Python 3.10 and 3.12 on Ubuntu. The Python 3.12 job also runs
+`scripts/smoke-export-formats.py`, which exercises the supported export formats
+against generated media and validates the results with `ffprobe`. Release builds
+reuse this workflow before packaging; a separate pair of fresh runners smoke-test
+the resulting Linux and Windows installers before a draft can be created.
+
+For a local run, install FFmpeg and the Qt runtime libraries listed in the
+workflow, then from the repository root:
+
+```bash
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements-test.txt
+.venv/bin/python -m pip install -e .
+QT_QPA_PLATFORM=offscreen PYTHONPATH=src .venv/bin/python -m pytest -q
+QT_QPA_PLATFORM=offscreen PYTHONPATH=src .venv/bin/python scripts/smoke-export-formats.py
+```
+
+`requirements-test.txt` includes the application dependencies and `pytest`.
+The source import path intentionally remains `cove_video_editor`; the installed
+console command is `boitier-video-tool`.
 
 ---
 
@@ -417,18 +458,21 @@ src/cove_video_editor/
 ├── exporter.py        ffmpeg filtergraph + ASS writer + progress loop
 ├── ffmpeg_utils.py    ffprobe wrapper + format table + binary resolution
 ├── downloader.py      yt-dlp download dialog + pinned binary verification
-└── assets/            icon
+└── assets/            BOITIER runtime icon (legacy Cove asset retained)
+
+boitier_icon.png                 Native package icon source
 
 packaging/
 ├── installer.iss                  Inno Setup script
 ├── launcher.py                    PyInstaller entry point
 ├── yt-dlp-pins.json               pinned yt-dlp release + SHA-256 per platform
-└── cove-video-editor.desktop      Linux desktop entry
+└── boitier-video-tool.desktop     Linux desktop entry
 
 build.ps1                          Windows Setup.exe + Portable.exe builder
 scripts/build-release.sh           Linux AppImage + .deb builder
 scripts/build-windows-wine.sh      Windows builder from Linux via Wine
-.github/workflows/release.yml      Cross-platform release CI
+.github/workflows/tests.yml       Unit and multi-format export CI
+.github/workflows/release.yml      Gated cross-platform release CI
 ```
 
 Playback is driven by a `QTimer`; the main `QMediaPlayer` is a passive
@@ -463,10 +507,10 @@ derived from elapsed time vs. completion percentage with an EMA smoother.
 
 ## Licensing
 
-- Cove Video Editor is **MIT** - see `LICENSE`.
+- BOITIER VIDEO TOOL is an independent derivative of Cove Video Editor, distributed under the retained **MIT** license in `LICENSE`; the original copyright notice remains intact.
 - The bundled `ffmpeg` / `ffprobe` binaries are the **gyan.dev
   release-essentials** (Windows) and **johnvansickle.com static** (Linux)
-  builds, both **GPLv3**. Cove Video Editor shells out to these binaries
+  builds, both **GPLv3**. BOITIER VIDEO TOOL shells out to these binaries
   rather than linking, so the app's MIT licensing stands. If you redistribute
   release artifacts, comply with the ffmpeg GPL terms - most commonly by
   keeping `FFMPEG-LICENSE.txt` alongside the binary and pointing recipients

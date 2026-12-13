@@ -282,8 +282,8 @@ def test_classification(text, mode, expected):
 
 
 def test_exact_auth_summaries():
-    assert d.failure_summary("BOT_VERIFICATION") == "YouTube is asking for authentication.\n\nChoose Browser cookies or Cookie file\nand try again.\n\nAuthentication may help, but YouTube\ncan still reject some requests or networks."
-    assert d.failure_summary("AUTH_REJECTED") == "YouTube still rejected this request\nwith the selected authentication.\n\nCheck that your browser session or\ncookie file is valid, then retry."
+    assert d.failure_summary("BOT_VERIFICATION") == "YouTube demande une authentification.\n\nChoisissez « Cookies du navigateur » ou\n« Fichier de cookies », puis réessayez.\n\nL’authentification peut aider, mais YouTube\npeut toujours refuser certaines requêtes ou certains réseaux."
+    assert d.failure_summary("AUTH_REJECTED") == "YouTube a refusé cette requête malgré\nl’authentification sélectionnée.\n\nVérifiez que la session du navigateur ou le\nfichier de cookies est valide, puis réessayez."
 
 
 @pytest.mark.parametrize("text", ["--cookies PLANTED", "--cookies='PLANTED'", '--cookies-from-browser "PLANTED"',
@@ -339,8 +339,8 @@ def test_version_probe(monkeypatch, tmp_path, offline, probe):
     assert child.timeout == 10 and child.options["encoding"] == "utf-8" and child.done
     assert child.options["errors"] == "replace" and not child.options.get("shell")
     assert child.killed == (probe == "timeout") and child.waits == [3]
-    assert ("2026.08.19" if probe == "ok" else "unknown") in details[0]
-    assert "(system)" in details[0] and d.CONFIG_NOTE in details[0]
+    assert ("2026.08.19" if probe == "ok" else "version inconnue") in details[0]
+    assert "(installé sur le système)" in details[0] and d.CONFIG_NOTE in details[0]
 
 
 def test_failure_details_no_secrets(monkeypatch, tmp_path, offline):
@@ -396,15 +396,38 @@ def test_missing_and_prelaunch_cancel(monkeypatch, tmp_path, offline):
     assert seen == ["cancelled"]
 
 
+def test_dialog_displays_french_without_changing_stored_keys():
+    dialog = d.DownloadVideoDialog()
+    try:
+        assert dialog.windowTitle() == "Télécharger une vidéo"
+        assert dialog.url_edit.accessibleName() == "Adresse Web de la vidéo"
+        assert dialog.quality_combo.itemText(0) == "Meilleure qualité"
+        assert dialog.quality_combo.itemData(0) == "Best"
+        assert [dialog.auth_combo.itemText(i) for i in range(dialog.auth_combo.count())] == [
+            "Aucun", "Cookies du navigateur", "Fichier de cookies"]
+        assert [dialog.auth_combo.itemData(i) for i in range(dialog.auth_combo.count())] == list(d.AUTH_MODES)
+        assert dialog.auth_combo.currentData() == "None"
+        assert dialog.auth_combo.currentText() == "Aucun"
+        dialog.auth_combo.setCurrentIndex(dialog.auth_combo.findData("Browser cookies"))
+        assert dialog._auth_values()["auth_mode"] == "Browser cookies"
+        assert dialog.auth_combo.currentText() == "Cookies du navigateur"
+        assert dialog.browser_combo.itemText(dialog.browser_combo.findData("firefox")) == "Firefox"
+        assert dialog.browser_combo.itemData(dialog.browser_combo.findData("firefox")) == "firefox"
+        assert dialog.download_btn.text() == "Télécharger"
+        assert dialog.cancel_btn.text() == "Annuler"
+    finally:
+        dialog.close()
+
+
 def test_dialog_visibility_and_details():
     dialog = d.DownloadVideoDialog()
     assert not dialog.advanced_btn.isChecked() and dialog.advanced_options.isHidden()
-    assert dialog.auth_combo.currentText() == "None"
+    assert dialog.auth_combo.currentData() == "None"
     assert dialog.browser_combo.currentData() == ""
     dialog.advanced_btn.setChecked(True)
     assert not dialog.advanced_options.isHidden()
     for mode in d.AUTH_MODES:
-        dialog.auth_combo.setCurrentText(mode)
+        dialog.auth_combo.setCurrentIndex(dialog.auth_combo.findData(mode))
         assert dialog.browser_combo.isHidden() == (mode != "Browser cookies")
         assert dialog.cookie_edit.isHidden() == (mode != "Cookie file")
         assert dialog.profile_edit.isEnabled() == (mode == "Browser cookies")
@@ -420,7 +443,7 @@ def test_garbage_settings(tmp_path, garbage):
     settings = QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)
     settings.setValue("downloader/auth_mode", garbage)
     dialog = d.DownloadVideoDialog(settings=settings)
-    assert dialog.auth_combo.currentText() == "None" and dialog.cookie_edit.text() == ""
+    assert dialog.auth_combo.currentData() == "None" and dialog.cookie_edit.text() == ""
     dialog.close()
 
 
@@ -429,10 +452,10 @@ def test_dialog_validation_no_thread(monkeypatch, tmp_path):
     dialog.advanced_btn.setChecked(True)
     dialog.url_edit.setText("https://example.invalid/video")
     warnings = []
-    monkeypatch.setattr(d.QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
+    monkeypatch.setattr(d, "_show_warning", lambda *args: warnings.append(args[-1]))
     monkeypatch.setattr(d, "QThread", lambda *args: pytest.fail("invalid input started a thread"))
     for mode in ("Browser cookies", "Cookie file"):
-        dialog.auth_combo.setCurrentText(mode)
+        dialog.auth_combo.setCurrentIndex(dialog.auth_combo.findData(mode))
         dialog._start_download()
         assert dialog._thread is None
     assert len(warnings) == 2
@@ -457,8 +480,8 @@ def test_dialog_settings_controls_no_cookie_read(monkeypatch, tmp_path, mode):
     dialog = d.DownloadVideoDialog(settings=settings)
     dialog.advanced_btn.setChecked(True)
     dialog.url_edit.setText("https://example.invalid/video")
-    dialog.auth_combo.setCurrentText(mode)
-    dialog.browser_combo.setCurrentText("firefox")
+    dialog.auth_combo.setCurrentIndex(dialog.auth_combo.findData(mode))
+    dialog.browser_combo.setCurrentIndex(dialog.browser_combo.findData("firefox"))
     dialog.profile_edit.setText(" Person Ω ")
     dialog.cookie_edit.setText(str(cookie))
     dialog._start_download()
@@ -473,7 +496,7 @@ def test_dialog_settings_controls_no_cookie_read(monkeypatch, tmp_path, mode):
     assert "PLANTED_CONTENT" not in Path(settings.fileName()).read_text()
     monkeypatch.setattr(Path, "open", lambda *a, **kw: pytest.fail("restoring preferences must not read cookies"))
     restored = d.DownloadVideoDialog(settings=settings)
-    assert restored.auth_combo.currentText() == mode
+    assert restored.auth_combo.currentData() == mode
     assert restored.browser_combo.currentData() == "firefox"
     assert restored.profile_edit.text() == "Person Ω"
     assert restored.cookie_edit.text() == str(cookie)
@@ -487,7 +510,7 @@ def test_other_garbage_settings(tmp_path, key, value):
     settings.setValue("downloader/auth_mode", "Browser cookies")
     settings.setValue("downloader/" + key, value)
     dialog = d.DownloadVideoDialog(settings=settings)
-    assert dialog.auth_combo.currentText() == "None" and dialog.profile_edit.text() == ""
+    assert dialog.auth_combo.currentData() == "None" and dialog.profile_edit.text() == ""
     dialog.close()
 
 
@@ -690,7 +713,7 @@ def test_fixed_summary_survives_worker_and_dialog(monkeypatch, tmp_path, offline
     dialog = d.DownloadVideoDialog()
     dialog.profile_edit.setText(profile)
     seen = []
-    monkeypatch.setattr(d.QMessageBox, "warning", lambda *args: seen.append(args[-1]))
+    monkeypatch.setattr(d, "_show_warning", lambda *args: seen.append(args[-1]))
     try:
         dialog._download_failed(result[1])
         assert seen == [expected] and dialog.status_label.text() == expected, "dialog must preserve approved fixed copy"
@@ -761,23 +784,23 @@ def test_explicit_cookie_arguments_still_redacted(text):
 @pytest.mark.parametrize("profile", ["file", "session", "a"])
 def test_fixed_no_mp4_and_validation_copy(monkeypatch, tmp_path, offline, profile):
     result, *_ = run_worker(monkeypatch, tmp_path, FakeProc(), browser_profile=profile)
-    assert result == ("failed", "Download finished, but yt-dlp did not report a valid MP4 file in the output folder.")
+    assert result == ("failed", "Téléchargement terminé, mais yt-dlp n’a signalé aucun fichier MP4 valide dans le dossier de destination.")
     worker = d.DownloadWorker("-invalid", "Best", tmp_path, browser_profile=profile)
     failures = []
     worker.failed.connect(failures.append)
     worker.run()
-    assert failures == ["Paste a video URL that does not start with '-'."]
+    assert failures == ["Saisissez l’URL d’une vidéo. Elle ne doit pas commencer par « - »."]
 
 
 def test_auth_consent_hints():
     dialog = d.DownloadVideoDialog()
     dialog.advanced_btn.setChecked(True)
-    expected = ["No sign-in. Public videos only.",
-                "yt-dlp will use your signed-in session from this browser for this download.",
-                "yt-dlp will use the cookies in this file and may update it."]
+    expected = ["Aucune authentification. Vidéos publiques uniquement.",
+                "yt-dlp utilisera la session ouverte dans ce navigateur pour ce téléchargement.",
+                "yt-dlp utilisera les cookies de ce fichier et pourra le mettre à jour."]
     try:
         for mode, hint in zip(d.AUTH_MODES, expected):
-            dialog.auth_combo.setCurrentText(mode)
+            dialog.auth_combo.setCurrentIndex(dialog.auth_combo.findData(mode))
             assert dialog.auth_hint.text() == hint
     finally:
         dialog.close()
@@ -830,12 +853,12 @@ def test_probe_cancel_owns_child_and_dialog_close(monkeypatch, tmp_path, offline
         dialog.close()
 def test_del_url_rejected_before_thread(monkeypatch, tmp_path):
     url = "https://example.invalid/\x7fvideo"
-    with pytest.raises(d.DownloadInputError, match="Paste a video URL"):
+    with pytest.raises(d.DownloadInputError, match="Saisissez l’URL d’une vidéo"):
         command(tmp_path, url=url)
     dialog = d.DownloadVideoDialog()
     dialog.url_edit.setText(url)
     warnings = []
-    monkeypatch.setattr(d.QMessageBox, "warning", lambda *a: warnings.append(a[-1]))
+    monkeypatch.setattr(d, "_show_warning", lambda *a: warnings.append(a[-1]))
     monkeypatch.setattr(d, "QThread", lambda *a: pytest.fail("DEL URL started a thread"))
     dialog._start_download()
     assert warnings and dialog._thread is None
@@ -866,7 +889,7 @@ def diagnostic_texts(monkeypatch, tmp_path, line, **auth):
     result, _, details, statuses, _ = run_worker(monkeypatch, tmp_path, FakeProc([line], rc=1), **auth)
     dialog, modal = d.DownloadVideoDialog(), []
     dialog.cookie_edit.setText(auth.get("cookie_file", "")); dialog.profile_edit.setText(auth.get("browser_profile", ""))
-    monkeypatch.setattr(d.QMessageBox, "warning", lambda *a: modal.append(a[-1]))
+    monkeypatch.setattr(d, "_show_warning", lambda *a: modal.append(a[-1]))
     try:
         for text in details:
             dialog._append_details(text)
@@ -938,11 +961,11 @@ def test_download_dialog_hides_auth_under_advanced_and_has_no_executable_picker(
         dialog.advanced_btn.click()
         assert dialog.advanced_btn.isChecked()
         assert not dialog.advanced_options.isHidden()
-        assert dialog.auth_combo.currentText() == "None"
-        dialog.auth_combo.setCurrentText("Browser cookies")
+        assert dialog.auth_combo.currentData() == "None"
+        dialog.auth_combo.setCurrentIndex(dialog.auth_combo.findData("Browser cookies"))
         assert not dialog.browser_combo.isHidden()
         assert dialog.cookie_edit.isHidden()
-        dialog.auth_combo.setCurrentText("Cookie file")
+        dialog.auth_combo.setCurrentIndex(dialog.auth_combo.findData("Cookie file"))
         assert not dialog.cookie_edit.isHidden()
         assert dialog.browser_combo.isHidden()
     finally:
@@ -956,7 +979,7 @@ def test_legacy_custom_yt_dlp_settings_are_ignored_not_erased(tmp_path):
     dialog = d.DownloadVideoDialog(settings=settings)
     try:
         assert dialog.advanced_options.isHidden()
-        assert dialog.auth_combo.currentText() == "None"
+        assert dialog.auth_combo.currentData() == "None"
         assert not hasattr(dialog, "yt_dlp_combo")
         assert settings.value("downloader/yt_dlp_mode") == "Custom executable"
         assert settings.value("downloader/yt_dlp_path") == "C:/old/custom/yt-dlp.exe"
@@ -972,12 +995,12 @@ def test_worker_uses_automatically_discovered_yt_dlp(monkeypatch, tmp_path):
     result, calls, details, *_ = run_worker(monkeypatch, tmp_path, FakeProc([str(video)]))
     assert result == ("finished", video)
     assert calls[0][0][0] == selected.command[0]
-    assert "yt-dlp 2026.08.19 (bundled)" in "\n".join(details)
+    assert "yt-dlp 2026.08.19 (inclus)" in "\n".join(details)
 
 
 @pytest.mark.parametrize("token,expected", [
     ("2026.08.19", "2026.08.19"),
-    ("2026.08.19" + "x" * 55, "unknown"),
+    ("2026.08.19" + "x" * 55, "version inconnue"),
 ])
 def test_automatic_version_probe_is_bounded_and_non_gating(monkeypatch, tmp_path, token, expected):
     monkeypatch.setattr(d, "_yt_dlp_command", lambda: d.DownloadTool(["fake-yt-dlp"], "system"))
@@ -988,7 +1011,7 @@ def test_automatic_version_probe_is_bounded_and_non_gating(monkeypatch, tmp_path
     result, calls, details, *_ = run_worker(monkeypatch, tmp_path, FakeProc([str(video)]), probe)
     assert result == ("finished", video)
     assert len(calls) == 1
-    assert f"yt-dlp {expected} (system)" in "\n".join(details)
+    assert f"yt-dlp {expected} (installé sur le système)" in "\n".join(details)
     if expected == "unknown":
         assert token not in "\n".join(details)
 
@@ -1003,5 +1026,8 @@ def test_saved_auth_opens_advanced_options(tmp_path):
     try:
         assert dialog.advanced_btn.isChecked()
         assert not dialog.advanced_options.isHidden()
+        assert dialog.auth_combo.currentData() == "Browser cookies"
+        assert dialog.auth_combo.currentText() == "Cookies du navigateur"
+        assert settings.value("downloader/auth_mode") == "Browser cookies"
     finally:
         dialog.close()

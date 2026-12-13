@@ -35,7 +35,7 @@ from cove_video_editor.app import MainWindow
 from cove_video_editor.clip import AddedAudio, Clip, MediaAsset, SubtitleTrack
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_TITLE = f"Cove Video Editor v{__version__}"
+DEFAULT_TITLE = f"BOITIER VIDEO TOOL v{__version__}"
 WORKERS = ("_start_encoder_probe", "_kick_off_thumbs", "_kick_off_waveform",
            "_kick_off_added_waveform")
 
@@ -77,10 +77,10 @@ def parse(tokens):
 
 
 @pytest.mark.parametrize("tokens,word", [
-    (["--project"], "expected one argument"),
-    (["--project="], "empty"),
-    (["--project", "a", "--project=b"], "once"),
-    (["--project", "-x.coveproj"], "expected one argument"),
+    (["--project"], "doit être suivie d’un chemin"),
+    (["--project="], "ne doit pas être vide"),
+    (["--project", "a", "--project=b"], "une seule fois"),
+    (["--project", "-x.coveproj"], "doit être suivie d’un chemin"),
 ])
 def test_parse_usage_errors(tokens, word, capsys):
     with pytest.raises(SystemExit) as exc:
@@ -101,7 +101,7 @@ def test_parser_preserves_qt_remainder_order(tokens):
 
 
 @pytest.mark.parametrize("kind,word", [
-    ("missing", "existing file"), ("directory", "existing file"),
+    ("missing", "fichier existant"), ("directory", "fichier existant"),
     ("wrong", ".coveproj"),
 ])
 def test_pre_gui_path_validation(tmp_path, kind, word, capsys):
@@ -128,7 +128,7 @@ def test_path_stat_failures_exit_two_before_qt(tmp_path, error, capsys):
     assert exc.value.code == 2
     app.assert_not_called()
     stderr = capsys.readouterr().err
-    assert "usage:" in stderr and "existing file" in stderr
+    assert "Utilisation :" in stderr and "fichier existant" in stderr
     assert "Traceback" not in stderr
 
 
@@ -145,7 +145,7 @@ def test_legacy_path_stat_errors_exit_two_before_qt(tmp_path, error, capsys):
             entry.main(["cove", "--project", str(tmp_path / "x.coveproj")])
     assert exc.value.code == 2
     app.assert_not_called()
-    assert "usage:" in capsys.readouterr().err
+    assert "Utilisation :" in capsys.readouterr().err
 
 
 def test_embedded_nul_path_rejected_before_qt(capsys):
@@ -154,7 +154,7 @@ def test_embedded_nul_path_rejected_before_qt(capsys):
             entry.main(["cove", "--project=bad\x00.coveproj"])
     assert exc.value.code == 2
     app.assert_not_called()
-    assert "existing file" in capsys.readouterr().err
+    assert "fichier existant" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("tokens,option", [
@@ -171,7 +171,7 @@ def test_qt_value_options_require_non_dash_value_before_qt(tokens, option, capsy
     assert exc.value.code == 2
     app.assert_not_called()
     stderr = capsys.readouterr().err
-    assert "usage:" in stderr and f"{option} needs a value" in stderr
+    assert "Utilisation :" in stderr and f"{option} doit être suivi d’une valeur" in stderr
 
 
 @pytest.mark.parametrize("tokens", [["-platform", "offscreen"],
@@ -188,7 +188,7 @@ def test_help_states_narrow_qt_validation(capsys):
     assert exc.value.code == 0
     text = " ".join(capsys.readouterr().out.split())
     assert "--platform" in text and "--style" in text
-    assert "Other Qt options pass through without validation" in text
+    assert "Les autres options Qt sont transmises sans validation" in text
 
 
 @pytest.mark.parametrize("name", [
@@ -198,10 +198,30 @@ def test_help_states_narrow_qt_validation(capsys):
 def test_relative_paths_and_equal_form(tmp_path, monkeypatch, name):
     monkeypatch.chdir(tmp_path)
     path = tmp_path / name
+    if len(name) > 200:
+        _require_long_paths(tmp_path)
     path.touch()
     _, got, remainder = parse([f"--project={name}", "-style", "fusion"])
     assert got == path
     assert remainder == ["-style", "fusion"]
+
+
+def _windows_long_paths_supported(root: Path) -> bool:
+    """Probe the host policy instead of assuming MAX_PATH is disabled."""
+    if os.name != "nt":
+        return True
+    probe = root / ("a" * 100) / ("b" * 100) / "probe.coveproj"
+    try:
+        probe.parent.mkdir(parents=True)
+        probe.touch()
+    except OSError:
+        return False
+    return True
+
+
+def _require_long_paths(root: Path) -> None:
+    if os.name == "nt" and not _windows_long_paths_supported(root):
+        pytest.skip("Windows long-path support is not enabled on this host")
 
 
 def test_path_abspath_does_not_resolve_symlinks_or_expand_tilde(tmp_path, monkeypatch):
@@ -209,7 +229,10 @@ def test_path_abspath_does_not_resolve_symlinks_or_expand_tilde(tmp_path, monkey
     real = tmp_path / "real.coveproj"
     real.touch()
     link = tmp_path / "link.coveproj"
-    link.symlink_to(real)
+    try:
+        link.symlink_to(real)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symbolic links unavailable: {exc}")
     assert parse(["--project", str(link)])[1] == link
     tilde = tmp_path / "~" / "x.coveproj"
     tilde.parent.mkdir()
@@ -273,13 +296,13 @@ def test_help_and_usage_errors_do_not_construct_qt(capsys):
                 entry.main(["cove", *tokens])
         assert exc.value.code == code
         app.assert_not_called()
-    assert "--project PATH" in capsys.readouterr().out
+    assert "--project CHEMIN" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("argv0,expected", [
     ("/opt/cove/cove_video_editor/__main__.py", "python3 -m cove_video_editor"),
-    ("/opt/bin/cove-video-editor", "cove-video-editor"),
-    ("/opt/CoveVideoEditor.exe", "CoveVideoEditor.exe"),
+    ("/opt/bin/boitier-video-tool", "boitier-video-tool"),
+    ("/opt/BoitierVideoTool.exe", "BoitierVideoTool.exe"),
 ])
 def test_usage_prog_is_module_command_or_launcher_basename(argv0, expected, capsys):
     parser, path, remainder = entry._parse_startup_args([argv0])
@@ -291,8 +314,8 @@ def test_usage_prog_is_module_command_or_launcher_basename(argv0, expected, caps
     assert exc.value.code == 2
     app.assert_not_called()
     stderr = capsys.readouterr().err
-    assert stderr.startswith(f"usage: {expected} ")
-    assert f"{expected}: error:" in stderr
+    assert stderr.startswith(f"Utilisation : {expected} ")
+    assert f"{expected}: erreur :" in stderr
     assert argv0 not in stderr
 
 
@@ -306,7 +329,7 @@ def test_help_guides_qt_options_and_dash_leading_path(capsys):
     window.assert_not_called()
     help_text = " ".join(capsys.readouterr().out.split())
     assert "-platform" in help_text and "-style" in help_text
-    assert "--project=PATH" in help_text
+    assert "--project=CHEMIN" in help_text
 
 
 def test_typo_error_guides_project_option_before_window(tmp_path, capsys):
@@ -319,8 +342,8 @@ def test_typo_error_guides_project_option_before_window(tmp_path, capsys):
         assert entry.main(["cove", *tokens]) == 2
         window.assert_not_called()
     stderr = capsys.readouterr().err
-    assert f"unsupported arguments: --projet {path}" in stderr
-    assert "Cove's own option is --project PATH" in stderr
+    assert f"arguments non pris en charge : --projet {path}" in stderr
+    assert "BOITIER VIDEO TOOL utilise --project CHEMIN" in stderr
     assert "-platform" in stderr and "-style" in stderr
 
 
@@ -348,7 +371,7 @@ HARNESS = textwrap.dedent('''
                  "_kick_off_added_waveform"):
         setattr(entry.MainWindow, name, lambda *a: None)
     warnings = []
-    app_mod.QMessageBox.warning = lambda *a: warnings.append(str(a[2]))
+    app_mod._show_warning = lambda *a: warnings.append(str(a[2]))
     class ObservedWindow(entry.MainWindow):
         def __init__(self):
             super().__init__()
@@ -417,21 +440,21 @@ def dump(result):
 def test_real_entry_help_pre_gui(tmp_path):
     result = run_cli(tmp_path, ["--help"], pre_gui=True)
     assert result.returncode == 0, result.stderr
-    assert "usage:" in result.stdout and "--project PATH" in result.stdout
-    assert result.stdout.startswith("usage: python3 -m cove_video_editor ")
-    assert "--project=PATH" in result.stdout
+    assert "Utilisation :" in result.stdout and "--project CHEMIN" in result.stdout
+    assert result.stdout.startswith("Utilisation : python3 -m cove_video_editor ")
+    assert "--project=CHEMIN" in result.stdout
     assert "-platform" in result.stdout and "-style" in result.stdout
     assert "GUI_CREATED" not in result.stderr
 
 
 @pytest.mark.parametrize("tokens,word,pre_gui", [
-    (["--project"], "expected one argument", True),
-    (["--project="], "empty", True),
-    (["--project=a", "--project=b"], "once", True),
-    (["--project", "missing.coveproj"], "existing file", True),
-    (["--project", "directory.coveproj"], "existing file", True),
+    (["--project"], "doit être suivie d’un chemin", True),
+    (["--project="], "ne doit pas être vide", True),
+    (["--project=a", "--project=b"], "une seule fois", True),
+    (["--project", "missing.coveproj"], "fichier existant", True),
+    (["--project", "directory.coveproj"], "fichier existant", True),
     (["--project", "wrong.mp4"], ".coveproj", True),
-    (["--project", "-x.coveproj"], "expected one argument", True),
+    (["--project", "-x.coveproj"], "doit être suivie d’un chemin", True),
     (["--proj", "x"], "--proj", False),
     (["--projet", "valid.coveproj"], "--projet", False),
     (["--bogus"], "--bogus", False),
@@ -445,11 +468,11 @@ def test_real_entry_errors_exit_two_without_gui(tmp_path, tokens, word, pre_gui)
     (tmp_path / "valid.coveproj").touch()
     result = run_cli(tmp_path, tokens, pre_gui=pre_gui)
     assert result.returncode == 2, (result.stdout, result.stderr)
-    assert "usage:" in result.stderr and word in result.stderr
+    assert "Utilisation :" in result.stderr and word in result.stderr
     assert "GUI_CREATED" not in result.stderr
     if tokens[0] == "--projet":
-        assert "unsupported arguments: --projet valid.coveproj" in result.stderr
-        assert "Cove's own option is --project PATH" in result.stderr
+        assert "arguments non pris en charge : --projet valid.coveproj" in result.stderr
+        assert "BOITIER VIDEO TOOL utilise --project CHEMIN" in result.stderr
         assert "-platform" in result.stderr and "-style" in result.stderr
 
 
@@ -463,7 +486,7 @@ def test_real_qt_value_errors_exit_two_without_gui(tmp_path, tokens, option):
     fixture_project(tmp_path / "valid.coveproj")
     result = run_cli(tmp_path, tokens, pre_gui=True)
     assert result.returncode == 2, (result.stdout, result.stderr)
-    assert "usage:" in result.stderr and f"{option} needs a value" in result.stderr
+    assert "Utilisation :" in result.stderr and f"{option} doit être suivi d’une valeur" in result.stderr
     assert "GUI_CREATED" not in result.stderr
 
 
@@ -481,7 +504,7 @@ def test_real_startup_project_and_qt_options(tmp_path, qt_tokens):
     assert set(after[2]) - set(before[2]) == {"process-settings"}
     assert state["calls"] == [[str(path), True, True]]
     assert state["path"] == str(path)
-    assert state["title"] == state["label"] == f"{path.name} — Cove Video Editor"
+    assert state["title"] == state["label"] == f"{path.name} — BOITIER VIDEO TOOL"
     assert state["tooltip"] == str(path)
     assert [state[k] for k in ("assets", "clips", "audio", "subtitles")] == [1, 1, 1, 1]
     assert state["crop"] == [0.1, 0.2, 0.5, 0.6]
@@ -493,19 +516,20 @@ def test_real_startup_project_and_qt_options(tmp_path, qt_tokens):
 def test_real_startup_relative_equal_and_long_paths(tmp_path, name):
     parent = tmp_path
     if name.startswith("a"):
+        _require_long_paths(tmp_path)
         parent = tmp_path / ("b" * 160) / ("c" * 160)
     path = parent / name
     fixture_project(path)
     state = dump(run_cli(tmp_path, ["--project=" + str(path.relative_to(tmp_path))], positive=True))
     assert state["path"] == str(path)
     assert state["calls"] == [[str(path), True, True]]
-    assert state["title"] == state["label"] == f"{name} — Cove Video Editor"
+    assert state["title"] == state["label"] == f"{name} — BOITIER VIDEO TOOL"
     assert state["tooltip"] == str(path)
 
 
 def test_real_no_argument_startup(tmp_path):
     state = dump(run_cli(tmp_path, [], positive=True))
-    assert state["title"] == DEFAULT_TITLE and state["label"] == "Cove Video Editor"
+    assert state["title"] == DEFAULT_TITLE and state["label"] == "BOITIER VIDEO TOOL"
     assert state["path"] is None and state["tooltip"] == ""
     assert state["calls"] == [] and state["warnings"] == []
     assert [state[k] for k in ("assets", "clips", "audio", "subtitles")] == [0, 0, 0, 0]
@@ -515,8 +539,13 @@ def test_real_no_argument_startup(tmp_path):
 @pytest.mark.parametrize("failure", ["json", "utf8", "version", "media", "unreadable",
                                      "long", "spaces", "unicode"])
 def test_real_startup_failure_modal_once_empty_unchanged(tmp_path, failure):
-    if failure == "unreadable" and os.geteuid() == 0:
-        pytest.skip("root can read chmod 000 files")
+    if failure == "unreadable":
+        if os.name == "nt":
+            pytest.skip("chmod does not make a file unreadable on Windows")
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            pytest.skip("root can read chmod 000 files")
+    if failure == "long":
+        _require_long_paths(tmp_path)
     parent = tmp_path / ("b" * 160) / ("c" * 160) if failure == "long" else tmp_path
     name = {"long": "a" * 220, "spaces": "with spaces", "unicode": "日本語"}.get(failure, failure)
     path = parent / f"{name}.coveproj"
@@ -545,7 +574,7 @@ def test_real_startup_failure_modal_once_empty_unchanged(tmp_path, failure):
     assert state["calls"] == [[str(path), True, True]]
     assert len(state["warnings"]) == 1 and state["warnings"][0]
     assert state["path"] is None and state["title"] == DEFAULT_TITLE
-    assert state["label"] == "Cove Video Editor" and state["tooltip"] == ""
+    assert state["label"] == "BOITIER VIDEO TOOL" and state["tooltip"] == ""
     assert [state[k] for k in ("assets", "clips", "audio", "subtitles")] == [0, 0, 0, 0]
     assert state["crop"] is None and state["visible"]
 
@@ -559,7 +588,7 @@ class WindowTests(unittest.TestCase):
             p = patch.object(MainWindow, name, lambda *a: None)
             p.start()
             self.addCleanup(p.stop)
-        p = patch.object(app_mod.QMessageBox, "warning", return_value=None)
+        p = patch.object(app_mod, "_show_warning", return_value=None)
         self.warned = p.start()
         self.addCleanup(p.stop)
 
@@ -590,8 +619,8 @@ class WindowTests(unittest.TestCase):
 
     def assert_title(self, w, path):
         self.assertEqual(w._current_project_path, path)
-        self.assertEqual(w.windowTitle(), f"{path.name} — Cove Video Editor" if path else DEFAULT_TITLE)
-        self.assertEqual(w.titlebar.title_lbl.text(), f"{path.name} — Cove Video Editor" if path else "Cove Video Editor")
+        self.assertEqual(w.windowTitle(), f"{path.name} — BOITIER VIDEO TOOL" if path else DEFAULT_TITLE)
+        self.assertEqual(w.titlebar.title_lbl.text(), f"{path.name} — BOITIER VIDEO TOOL" if path else "BOITIER VIDEO TOOL")
         self.assertEqual(w.titlebar.title_lbl.toolTip(), str(path) if path else "")
 
     def test_default_title(self):
@@ -667,7 +696,7 @@ class WindowTests(unittest.TestCase):
                                           return_value=(str(other), "")):
                             w._on_save_project_as()
                         path = other
-                    title = f"{path.name} — Cove Video Editor"
+                    title = f"{path.name} — BOITIER VIDEO TOOL"
                     self.assertEqual(w._current_project_path, path)
                     self.assertEqual(w.windowTitle(), title)
                     self.assertEqual(w.titlebar.title_lbl.text(), title)
@@ -728,5 +757,5 @@ class WindowTests(unittest.TestCase):
         self.warned.assert_called_once()
         self.assert_title(w, None)
         self.assertEqual(snapshot(bad), before)
-        self.assertIn("Could not open project", w.status.currentMessage())
-        self.assertIn("Could not open project", w.export_log.toPlainText())
+        self.assertIn("Impossible d’ouvrir le projet", w.status.currentMessage())
+        self.assertIn("Impossible d’ouvrir le projet", w.export_log.toPlainText())

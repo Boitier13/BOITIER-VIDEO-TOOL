@@ -13,7 +13,7 @@ temporary directories.
 
 The app-level tests drive the real `MainWindow` methods against a bare
 instance (`MainWindow.__new__`) with narrow fakes at exactly two
-boundaries: the dialog calls (`QFileDialog` / `QMessageBox`) and the
+boundaries: the dialog calls (`QFileDialog` / `_ask_yes_no`) and the
 lower-level importer (`_import_paths`). Everything between them is
 production code.
 """
@@ -31,7 +31,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QMimeData, QPointF, QUrl, Qt  # noqa: E402
 from PySide6.QtGui import QDropEvent  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from cove_video_editor import app as app_mod  # noqa: E402
 from cove_video_editor.app import (  # noqa: E402
@@ -305,7 +305,7 @@ class BulkThresholdTests(unittest.TestCase):
         rec = _Recorder()
         win = _bare_window(rec)
         with patch.object(
-            app_mod.QMessageBox, "question", return_value=QMessageBox.Yes,
+            app_mod, "_ask_yes_no", return_value=True,
         ) as q:
             out = MainWindow._prepare_import_batch(win, paths)
         return out, q.call_count
@@ -373,7 +373,7 @@ class ConfirmationCancelAcceptTests(unittest.TestCase):
             rec = _Recorder()
             win = _bare_window(rec)
             with patch.object(
-                app_mod.QMessageBox, "question", return_value=QMessageBox.No,
+                app_mod, "_ask_yes_no", return_value=False,
             ):
                 MainWindow._on_bin_files_dropped(win, [str(root)])
             self.assertEqual(rec.calls, [])
@@ -384,7 +384,7 @@ class ConfirmationCancelAcceptTests(unittest.TestCase):
             rec = _Recorder()
             win = _bare_window(rec)
             with patch.object(
-                app_mod.QMessageBox, "question", return_value=QMessageBox.Yes,
+                app_mod, "_ask_yes_no", return_value=True,
             ):
                 MainWindow._on_bin_files_dropped(win, [str(root)])
             self.assertEqual(len(rec.calls), 1)
@@ -399,7 +399,7 @@ class ConfirmationCancelAcceptTests(unittest.TestCase):
                 _touch(root / f"note_{i}.txt")
             win = _bare_window()
             with patch.object(
-                app_mod.QMessageBox, "question", return_value=QMessageBox.No,
+                app_mod, "_ask_yes_no", return_value=False,
             ) as q:
                 MainWindow._prepare_import_batch(win, [root])
             body = q.call_args[0][2]
@@ -418,7 +418,7 @@ class PickerWiringTests(unittest.TestCase):
             "getOpenFileNames",
             return_value=(list(selected), ""),
         ), patch.object(
-            app_mod.QMessageBox, "question", return_value=QMessageBox.Yes,
+            app_mod, "_ask_yes_no", return_value=True,
         ):
             MainWindow._on_browse_requested(win, kind)
         return win
@@ -431,7 +431,7 @@ class PickerWiringTests(unittest.TestCase):
             "getOpenFileNames",
             return_value=(list(selected), ""),
         ), patch.object(
-            app_mod.QMessageBox, "question", return_value=QMessageBox.Yes,
+            app_mod, "_ask_yes_no", return_value=True,
         ):
             MainWindow._on_browse_requested(win, kind)
         return rec
@@ -497,7 +497,7 @@ class ExistingDropRegressionTests(unittest.TestCase):
             f = _touch(Path(td) / "clip.mp4")
             rec = _Recorder()
             win = _bare_window(rec)
-            with patch.object(app_mod.QMessageBox, "question") as q:
+            with patch.object(app_mod, "_ask_yes_no") as q:
                 MainWindow._on_bin_files_dropped(win, [str(f)])
             self.assertEqual(rec.calls, [([f], False)])
             self.assertEqual(q.call_count, 0)
@@ -507,7 +507,7 @@ class ExistingDropRegressionTests(unittest.TestCase):
             f = _touch(Path(td) / "notes.txt")
             rec = _Recorder()
             win = _bare_window(rec)
-            with patch.object(app_mod.QMessageBox, "question") as q:
+            with patch.object(app_mod, "_ask_yes_no") as q:
                 MainWindow._on_bin_files_dropped(win, [str(f)])
             self.assertEqual(rec.calls, [])
             self.assertEqual(q.call_count, 0)
@@ -574,7 +574,7 @@ class ExistingDropRegressionTests(unittest.TestCase):
             _touch(root / "song.mp3")
             win, rec, audio = self._window()
             with patch.object(
-                app_mod.QMessageBox, "question", return_value=QMessageBox.No,
+                app_mod, "_ask_yes_no", return_value=False,
             ) as q:
                 self._drop(win, [root])
             self.assertEqual(q.call_count, 1)

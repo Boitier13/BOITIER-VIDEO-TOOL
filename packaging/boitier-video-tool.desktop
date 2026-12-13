@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Cove Video Editor
+Name=BOITIER VIDEO TOOL
 GenericName=Video Editor
 Comment=Trim, cut, merge, crop, caption, and export video clips
-Exec=cove-video-editor
-Icon=video-x-generic
+Exec=boitier-video-tool
+Icon=boitier-video-tool
 Terminal=false
 Categories=AudioVideo;Video;AudioVideoEditing;Utility;
 Keywords=video;editor;trim;cut;merge;crop;subtitles;caption;ffmpeg;

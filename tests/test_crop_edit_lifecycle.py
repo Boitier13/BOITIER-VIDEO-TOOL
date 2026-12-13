@@ -64,6 +64,13 @@ def setUpModule() -> None:
     _app = QApplication.instance() or QApplication([])
 
 
+def _select_preset(window: MainWindow, key: str) -> None:
+    index = window.crop_aspect_combo.findData(key)
+    if index < 0:
+        raise AssertionError(f"Missing crop preset key: {key}")
+    window.crop_aspect_combo.setCurrentIndex(index)
+
+
 # --- helpers -----------------------------------------------------------
 
 
@@ -206,7 +213,7 @@ class StartEditSessionTests(unittest.TestCase, _RectAsserts):
         self.assertAlmostEqual(
             w.crop_overlay.aspect_ratio_preset(), 9 / 16, places=12,
         )
-        self.assertEqual(w.crop_aspect_combo.currentText(), TIKTOK)
+        self.assertEqual(w.crop_aspect_combo.currentData(), TIKTOK)
         w.close()
 
     def test_a3_committed_custom_crop_reopens_free_at_its_exact_rect(self) -> None:
@@ -217,7 +224,7 @@ class StartEditSessionTests(unittest.TestCase, _RectAsserts):
 
         self.assert_rect(w.crop_overlay.normalized_rect(), custom)
         self.assertIsNone(w.crop_overlay.aspect_ratio_preset())
-        self.assertEqual(w.crop_aspect_combo.currentText(), FREE)
+        self.assertEqual(w.crop_aspect_combo.currentData(), FREE)
         w.close()
 
     def test_a3_malformed_preset_without_a_rect_opens_full_frame_free(self) -> None:
@@ -291,7 +298,7 @@ class DraftIsNonMutatingTests(unittest.TestCase, _RectAsserts):
         self._assert_committed_untouched()
 
     def test_b2_choosing_a_preset_does_not_commit(self) -> None:
-        self.w.crop_aspect_combo.setCurrentText(SQUARE)
+        _select_preset(self.w, SQUARE)
         self._assert_committed_untouched()
 
     def test_b3_fit_to_canvas_does_not_commit(self) -> None:
@@ -306,7 +313,7 @@ class DraftIsNonMutatingTests(unittest.TestCase, _RectAsserts):
         self._assert_committed_untouched()
 
     def test_b6_a_full_draft_edit_sequence_does_not_commit(self) -> None:
-        self.w.crop_aspect_combo.setCurrentText(SQUARE)
+        _select_preset(self.w, SQUARE)
         self.w.crop_fit_btn.click()
         self.w.crop_overlay.set_normalized_rect(QRectF(0.05, 0.05, 0.5, 0.5))
         self.w.crop_reset_btn.click()
@@ -322,7 +329,7 @@ class ConfirmTests(unittest.TestCase, _RectAsserts):
         w = _win([c])
         _activate(w)
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         drafted = w.crop_overlay.normalized_rect()
         w.crop_confirm_btn.click()
 
@@ -335,7 +342,7 @@ class ConfirmTests(unittest.TestCase, _RectAsserts):
         self.assertEqual(w._crop_edit_clip_id, "")
         self.assertFalse(w.crop_confirm_btn.isVisible())
         self.assertFalse(w.crop_overlay.isVisible())
-        self.assertEqual(w.crop_btn.text(), "Crop (9:16)")
+        self.assertEqual(w.crop_btn.text(), "Recadrer (9:16)")
         w.close()
 
     def test_c2_confirming_a_custom_free_crop_commits_free(self) -> None:
@@ -347,7 +354,7 @@ class ConfirmTests(unittest.TestCase, _RectAsserts):
 
         self.assert_rect(c.crop_rect, (0.1, 0.2, 0.5, 0.6))
         self.assertEqual(c.crop_preset, FREE)
-        self.assertEqual(w.crop_btn.text(), "Crop (Active)")
+        self.assertEqual(w.crop_btn.text(), "Recadrer (Actif)")
         w.close()
 
     def test_c3_confirming_a_full_frame_draft_canonicalizes_to_none(self) -> None:
@@ -359,7 +366,7 @@ class ConfirmTests(unittest.TestCase, _RectAsserts):
 
         self.assertIsNone(c.crop_rect)
         self.assertEqual(c.crop_preset, FREE)
-        self.assertEqual(w.crop_btn.text(), "Crop")
+        self.assertEqual(w.crop_btn.text(), "Recadrer")
         w.close()
 
     def test_c3_a_preset_that_fills_the_frame_also_canonicalizes(self) -> None:
@@ -367,7 +374,7 @@ class ConfirmTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(LANDSCAPE)
+        _select_preset(w, LANDSCAPE)
         self.assert_rect(w.crop_overlay.normalized_rect(), (0.0, 0.0, 1.0, 1.0))
         w.crop_confirm_btn.click()
 
@@ -403,7 +410,7 @@ class ConfirmTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w.crop_overlay.set_normalized_rect(QRectF(0.0, 0.0, 0.3, 1.0))
         depth = len(w._undo_stack)
         w.crop_confirm_btn.click()
@@ -420,14 +427,14 @@ class EscapeCancelTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._on_escape_pressed()
 
         self.assertIsNone(c.crop_rect)
         self.assertEqual(c.crop_preset, FREE)
         self.assertFalse(w.crop_btn.isChecked())
         self.assertEqual(w._crop_edit_clip_id, "")
-        self.assertEqual(w.crop_btn.text(), "Crop")
+        self.assertEqual(w.crop_btn.text(), "Recadrer")
         w.close()
 
     def test_d2_escape_restores_an_altered_preset_crop(self) -> None:
@@ -447,7 +454,7 @@ class EscapeCancelTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset(), crop_rect=custom, crop_preset=FREE)
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(SQUARE)
+        _select_preset(w, SQUARE)
         w._on_escape_pressed()
 
         self.assertEqual(c.crop_rect, custom)
@@ -459,7 +466,7 @@ class EscapeCancelTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset(), crop_rect=custom, crop_preset=FREE)
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(SQUARE)
+        _select_preset(w, SQUARE)
         w._on_escape_pressed()
         w.crop_btn.setChecked(True)
 
@@ -472,7 +479,7 @@ class EscapeCancelTests(unittest.TestCase, _RectAsserts):
         w = _win([c])
         w.crop_btn.setChecked(True)
         depth = len(w._undo_stack)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w.crop_reset_btn.click()
         w._on_escape_pressed()
 
@@ -499,7 +506,7 @@ class CropButtonOffCancelTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         depth = len(w._undo_stack)
         w.crop_btn.click()          # user turns Crop off
 
@@ -514,12 +521,12 @@ class CropButtonOffCancelTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset(), crop_rect=committed, crop_preset=SQUARE)
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w.crop_btn.click()
 
         self.assertEqual(c.crop_rect, committed)
         self.assertEqual(c.crop_preset, SQUARE)
-        self.assertEqual(w.crop_btn.text(), "Crop (1:1)")
+        self.assertEqual(w.crop_btn.text(), "Recadrer (1:1)")
         w.close()
 
     def test_e3_programmatic_uncheck_during_confirm_does_not_cancel(self) -> None:
@@ -531,7 +538,7 @@ class CropButtonOffCancelTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w.crop_confirm_btn.click()
 
         self.assert_rect(c.crop_rect, _preset_rect(9 / 16, 1920, 1080))
@@ -544,7 +551,7 @@ class CropButtonOffCancelTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         depth = len(w._undo_stack)
         w.crop_confirm_btn.click()
         self.assertEqual(len(w._undo_stack), depth + 1)
@@ -575,7 +582,7 @@ class ResetSemanticsTests(unittest.TestCase, _RectAsserts):
         self.assert_rect(self.w.crop_overlay.normalized_rect(),
                          (0.0, 0.0, 1.0, 1.0))
         self.assertIsNone(self.w.crop_overlay.aspect_ratio_preset())
-        self.assertEqual(self.w.crop_aspect_combo.currentText(), FREE)
+        self.assertEqual(self.w.crop_aspect_combo.currentData(), FREE)
         self.assertEqual(self.clip.crop_rect, self.committed)
         self.assertEqual(self.clip.crop_preset, TIKTOK)
 
@@ -588,7 +595,7 @@ class ResetSemanticsTests(unittest.TestCase, _RectAsserts):
         self.assertEqual(self.clip.crop_rect, self.committed)
         self.assertEqual(self.clip.crop_preset, TIKTOK)
         self.assertEqual(len(self.w._undo_stack), depth)
-        self.assertEqual(self.w.crop_btn.text(), "Crop (9:16)")
+        self.assertEqual(self.w.crop_btn.text(), "Recadrer (9:16)")
 
     def test_f2_reset_then_escape_then_reopen_restores_the_rect(self) -> None:
         self.w.crop_btn.setChecked(True)
@@ -610,7 +617,7 @@ class ResetSemanticsTests(unittest.TestCase, _RectAsserts):
         self.assertIsNone(self.clip.crop_rect)
         self.assertEqual(self.clip.crop_preset, FREE)
         self.assertEqual(len(self.w._undo_stack), depth + 1)
-        self.assertEqual(self.w.crop_btn.text(), "Crop")
+        self.assertEqual(self.w.crop_btn.text(), "Recadrer")
 
     def test_f4_undo_after_reset_confirm_restores_the_original(self) -> None:
         self.w.crop_btn.setChecked(True)
@@ -621,7 +628,7 @@ class ResetSemanticsTests(unittest.TestCase, _RectAsserts):
         restored = self.w._clips[0]
         self.assert_rect(restored.crop_rect, self.committed)
         self.assertEqual(restored.crop_preset, TIKTOK)
-        self.assertEqual(self.w.crop_btn.text(), "Crop (9:16)")
+        self.assertEqual(self.w.crop_btn.text(), "Recadrer (9:16)")
 
     def test_f4_redo_clears_the_crop_again(self) -> None:
         self.w.crop_btn.setChecked(True)
@@ -632,7 +639,7 @@ class ResetSemanticsTests(unittest.TestCase, _RectAsserts):
 
         self.assertIsNone(self.w._clips[0].crop_rect)
         self.assertEqual(self.w._clips[0].crop_preset, FREE)
-        self.assertEqual(self.w.crop_btn.text(), "Crop")
+        self.assertEqual(self.w.crop_btn.text(), "Recadrer")
 
 
 # --- Group G: preset / fit cancel --------------------------------------
@@ -644,12 +651,12 @@ class PresetAndFitCancelTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset(), crop_rect=committed, crop_preset=SQUARE)
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._on_escape_pressed()
 
         self.assertEqual(c.crop_rect, committed)
         self.assertEqual(c.crop_preset, SQUARE)
-        self.assertEqual(w.crop_btn.text(), "Crop (1:1)")
+        self.assertEqual(w.crop_btn.text(), "Recadrer (1:1)")
         w.close()
 
     def test_g2_fit_to_canvas_then_escape_keeps_the_exact_rect(self) -> None:
@@ -672,9 +679,9 @@ class PresetAndFitCancelTests(unittest.TestCase, _RectAsserts):
         w.crop_btn.setChecked(True)
         depth = len(w._undo_stack)
         for step in (
-            lambda: w.crop_aspect_combo.setCurrentText(TIKTOK),
+            lambda: _select_preset(w, TIKTOK),
             lambda: w.crop_fit_btn.click(),
-            lambda: w.crop_aspect_combo.setCurrentText(SQUARE),
+            lambda: _select_preset(w, SQUARE),
             lambda: w.crop_reset_btn.click(),
         ):
             step()
@@ -697,7 +704,7 @@ class SelectionLifecycleTests(unittest.TestCase, _RectAsserts):
         a, b = self._two_clips()
         w = _win([a, b])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         depth = len(w._undo_stack)
         w.timeline.select_clip(b.id)
 
@@ -716,10 +723,10 @@ class SelectionLifecycleTests(unittest.TestCase, _RectAsserts):
         a, b = self._two_clips(b_crop=b_rect, b_preset=SQUARE)
         w = _win([a, b])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w.timeline.select_clip(b.id)
 
-        self.assertEqual(w.crop_btn.text(), "Crop (1:1)")
+        self.assertEqual(w.crop_btn.text(), "Recadrer (1:1)")
         w.close()
 
     def test_h3_reselecting_the_first_clip_reopens_its_own_crop(self) -> None:
@@ -727,14 +734,14 @@ class SelectionLifecycleTests(unittest.TestCase, _RectAsserts):
         a, b = self._two_clips(b_crop=b_rect, b_preset=SQUARE)
         w = _win([a, b])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w.crop_overlay.set_normalized_rect(QRectF(0.0, 0.0, 0.3, 1.0))
         w.timeline.select_clip(b.id)
         w.timeline.select_clip(a.id)
         w.crop_btn.setChecked(True)
 
         self.assert_rect(w.crop_overlay.normalized_rect(), (0.0, 0.0, 0.3, 1.0))
-        self.assertEqual(w.crop_aspect_combo.currentText(), TIKTOK)
+        self.assertEqual(w.crop_aspect_combo.currentData(), TIKTOK)
         self.assertAlmostEqual(
             w.crop_overlay.aspect_ratio_preset(), 9 / 16, places=12,
         )
@@ -744,7 +751,7 @@ class SelectionLifecycleTests(unittest.TestCase, _RectAsserts):
         a, b = self._two_clips()
         w = _win([a, b])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         depth = len(w._undo_stack)
         drafted = w.crop_overlay.normalized_rect()
 
@@ -770,7 +777,7 @@ class SelectionLifecycleTests(unittest.TestCase, _RectAsserts):
         a, b = self._two_clips()
         w = _win([a, b])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
 
         # Reproduce the real signal ordering exactly.
         w.timeline._selected_id = b.id
@@ -786,14 +793,14 @@ class SelectionLifecycleTests(unittest.TestCase, _RectAsserts):
         a, b = self._two_clips()
         w = _win([a, b])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w.timeline._selected_id = ""
         w._on_clip_selected("")
 
         self.assert_rect(a.crop_rect, _preset_rect(9 / 16, 1920, 1080))
         self.assertEqual(w._crop_edit_clip_id, "")
         self.assertFalse(w.crop_btn.isChecked())
-        self.assertEqual(w.crop_btn.text(), "Crop")
+        self.assertEqual(w.crop_btn.text(), "Recadrer")
         w.close()
 
 
@@ -806,7 +813,7 @@ class DeletionAndStateReplacementTests(unittest.TestCase, _RectAsserts):
         b = _clip(_asset("b.mp4"), 10.0, 10.0)
         w = _win([a, b])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._delete_clip_by_id(a.id)
 
         self.assertEqual(w._crop_edit_clip_id, "")
@@ -820,7 +827,7 @@ class DeletionAndStateReplacementTests(unittest.TestCase, _RectAsserts):
         b = _clip(_asset("b.mp4"), 10.0, 10.0)
         w = _win([a, b])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._delete_clip_by_id(b.id)
 
         self.assertEqual(w._crop_edit_clip_id, a.id)
@@ -831,7 +838,7 @@ class DeletionAndStateReplacementTests(unittest.TestCase, _RectAsserts):
         a = _clip(_asset("a.mp4"), 0.0, 10.0)
         w = _win([a])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._on_asset_delete_requested(a.asset.id)
 
         self.assertEqual(w._crop_edit_clip_id, "")
@@ -844,7 +851,7 @@ class DeletionAndStateReplacementTests(unittest.TestCase, _RectAsserts):
         w = _win([a])
         w._snapshot()                       # something to undo
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._undo()
 
         self.assertEqual(w._crop_edit_clip_id, "")
@@ -859,7 +866,7 @@ class DeletionAndStateReplacementTests(unittest.TestCase, _RectAsserts):
         w._snapshot()
         w._undo()
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._redo()
 
         self.assertEqual(w._crop_edit_clip_id, "")
@@ -879,7 +886,7 @@ class DeletionAndStateReplacementTests(unittest.TestCase, _RectAsserts):
         b = _clip(_asset("b.mp4"), 10.0, 10.0)
         w = _win([a, b])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         # Covers A entirely so `delete_region` drops it rather than trimming.
         w._on_region_delete(0.0, 10.5)
 
@@ -896,7 +903,7 @@ class DeletionAndStateReplacementTests(unittest.TestCase, _RectAsserts):
         b = _clip(_asset("b.mp4"), 10.0, 10.0)
         w = _win([a, b])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._on_region_crop(10.0, 20.0)
 
         self.assertNotIn(a.id, [c.id for c in w._clips], "owner was removed")
@@ -916,7 +923,7 @@ class DeletionAndStateReplacementTests(unittest.TestCase, _RectAsserts):
         b = _clip(_asset("b.mp4"), 10.0, 10.0)
         w = _win([a, b])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w._on_region_delete(10.0, 20.5)
 
         self.assertIn(a.id, [c.id for c in w._clips])
@@ -947,7 +954,7 @@ class UndoRedoAfterConfirmTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w.crop_confirm_btn.click()
         w._undo()
 
@@ -959,7 +966,7 @@ class UndoRedoAfterConfirmTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w.crop_confirm_btn.click()
         w._undo()
         w._redo()
@@ -973,13 +980,13 @@ class UndoRedoAfterConfirmTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w.crop_confirm_btn.click()
-        self.assertEqual(w.crop_btn.text(), "Crop (9:16)")
+        self.assertEqual(w.crop_btn.text(), "Recadrer (9:16)")
         w._undo()
-        self.assertEqual(w.crop_btn.text(), "Crop")
+        self.assertEqual(w.crop_btn.text(), "Recadrer")
         w._redo()
-        self.assertEqual(w.crop_btn.text(), "Crop (9:16)")
+        self.assertEqual(w.crop_btn.text(), "Recadrer (9:16)")
         w.close()
 
     def test_j5_undo_leaves_a_resolvable_selection(self) -> None:
@@ -1009,7 +1016,7 @@ class UndoRedoAfterConfirmTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset(), crop_rect=old, crop_preset=TIKTOK)
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(SQUARE)
+        _select_preset(w, SQUARE)
         w.crop_confirm_btn.click()
         self.assert_rect(w._clips[0].crop_rect, _preset_rect(1.0, 1920, 1080))
         w._undo()
@@ -1057,7 +1064,7 @@ class ExportWhileEditingTests(unittest.TestCase, _RectAsserts, _ExportSeam):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         job = self._export(w, self._tmp)
 
         self.assertIsNotNone(job, "export must reach job construction")
@@ -1073,7 +1080,7 @@ class ExportWhileEditingTests(unittest.TestCase, _RectAsserts, _ExportSeam):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         job = self._export(w, self._tmp)
 
         self.assertIsNone(
@@ -1092,7 +1099,7 @@ class ExportWhileEditingTests(unittest.TestCase, _RectAsserts, _ExportSeam):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         depth = len(w._undo_stack)
         self._export(w, self._tmp)
 
@@ -1133,7 +1140,7 @@ class EnterReturnFocusTests(unittest.TestCase, _RectAsserts):
         w = _win([c])
         _activate(w)
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         self.assertTrue(w.crop_overlay.hasFocus())
         QTest.keyClick(w.crop_overlay, Qt.Key_Return)
 
@@ -1146,7 +1153,7 @@ class EnterReturnFocusTests(unittest.TestCase, _RectAsserts):
         w = _win([c])
         _activate(w)
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         QTest.keyClick(w.crop_overlay, Qt.Key_Enter)
 
         self.assert_rect(c.crop_rect, _preset_rect(9 / 16, 1920, 1080))
@@ -1157,7 +1164,7 @@ class EnterReturnFocusTests(unittest.TestCase, _RectAsserts):
         w = _win([c])
         _activate(w)
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w.timecode_edit.setFocus(Qt.OtherFocusReason)
         self.assertTrue(w.timecode_edit.hasFocus())
         w.timecode_edit.setText("0:00:02.000")
@@ -1241,7 +1248,7 @@ class DoubleClickConfirmTests(unittest.TestCase, _RectAsserts):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         w.crop_overlay.confirmRequested.emit()
 
         self.assert_rect(c.crop_rect, _preset_rect(9 / 16, 1920, 1080))
@@ -1258,28 +1265,28 @@ class DoubleClickConfirmTests(unittest.TestCase, _RectAsserts):
 # --- Group N: toolbar status --------------------------------------------
 
 
-LABEL_RE = re.compile(r"^Crop(?: \((?:\d+:\d+|Active)\))?$")
+LABEL_RE = re.compile(r"^Recadrer(?: \((?:\d+:\d+|Actif)\))?$")
 
 
 class ToolbarStatusTests(unittest.TestCase):
     def test_n1_no_selected_clip_shows_the_plain_label(self) -> None:
         w = _win([])
-        self.assertEqual(w.crop_btn.text(), "Crop")
+        self.assertEqual(w.crop_btn.text(), "Recadrer")
         w.close()
 
     def test_n1_an_uncropped_selected_clip_shows_the_plain_label(self) -> None:
         c = _clip(_asset())
         w = _win([c])
-        self.assertEqual(w.crop_btn.text(), "Crop")
+        self.assertEqual(w.crop_btn.text(), "Recadrer")
         w.close()
 
     def test_n2_a_committed_preset_shows_its_compact_ratio(self) -> None:
         cases = {
-            TIKTOK: "Crop (9:16)",
-            SQUARE: "Crop (1:1)",
-            LANDSCAPE: "Crop (16:9)",
-            "4:5 (Portrait / Social)": "Crop (4:5)",
-            "21:9 (Cinematic / Ultrawide)": "Crop (21:9)",
+            TIKTOK: "Recadrer (9:16)",
+            SQUARE: "Recadrer (1:1)",
+            LANDSCAPE: "Recadrer (16:9)",
+            "4:5 (Portrait / Social)": "Recadrer (4:5)",
+            "21:9 (Cinematic / Ultrawide)": "Recadrer (21:9)",
         }
         for preset, expect in cases.items():
             with self.subTest(preset=preset):
@@ -1292,7 +1299,7 @@ class ToolbarStatusTests(unittest.TestCase):
     def test_n3_a_committed_custom_crop_shows_active(self) -> None:
         c = _clip(_asset(), crop_rect=(0.1, 0.1, 0.5, 0.5), crop_preset=FREE)
         w = _win([c])
-        self.assertEqual(w.crop_btn.text(), "Crop (Active)")
+        self.assertEqual(w.crop_btn.text(), "Recadrer (Actif)")
         w.close()
 
     def test_n4_selecting_an_uncropped_clip_clears_the_status(self) -> None:
@@ -1300,11 +1307,11 @@ class ToolbarStatusTests(unittest.TestCase):
                   crop_rect=(0.1, 0.1, 0.5, 0.5), crop_preset=TIKTOK)
         b = _clip(_asset("b.mp4"), 10.0, 10.0)
         w = _win([a, b])
-        self.assertEqual(w.crop_btn.text(), "Crop (9:16)")
+        self.assertEqual(w.crop_btn.text(), "Recadrer (9:16)")
         w.timeline.select_clip(b.id)
-        self.assertEqual(w.crop_btn.text(), "Crop")
+        self.assertEqual(w.crop_btn.text(), "Recadrer")
         w.timeline.select_clip(a.id)
-        self.assertEqual(w.crop_btn.text(), "Crop (9:16)")
+        self.assertEqual(w.crop_btn.text(), "Recadrer (9:16)")
         w.close()
 
     def test_n6_the_label_never_shows_pixel_dimensions(self) -> None:
@@ -1321,12 +1328,12 @@ class ToolbarStatusTests(unittest.TestCase):
             with self.subTest(preset=preset):
                 got = crop_mod.compact_preset_label(preset)
                 if ratio is None:
-                    self.assertEqual(got, "Active")
+                    self.assertEqual(got, "Actif")
                 else:
                     self.assertEqual(got, preset.split(" ")[0])
 
     def test_n6_an_unknown_preset_key_degrades_to_active(self) -> None:
-        self.assertEqual(crop_mod.compact_preset_label("nonsense"), "Active")
+        self.assertEqual(crop_mod.compact_preset_label("nonsense"), "Actif")
 
 
 # --- Group O: playback is untouched -------------------------------------
@@ -1350,7 +1357,7 @@ class PlaybackInvariantTests(unittest.TestCase):
         c = _clip(_asset())
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         patches, calls = self._counted(w)
         try:
             w.crop_confirm_btn.click()
@@ -1365,7 +1372,7 @@ class PlaybackInvariantTests(unittest.TestCase):
         c = _clip(_asset(), crop_rect=(0.1, 0.1, 0.5, 0.5), crop_preset=FREE)
         w = _win([c])
         w.crop_btn.setChecked(True)
-        w.crop_aspect_combo.setCurrentText(TIKTOK)
+        _select_preset(w, TIKTOK)
         patches, calls = self._counted(w)
         try:
             w._on_escape_pressed()
