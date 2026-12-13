@@ -585,10 +585,10 @@ class ContextMenuWiringTests(unittest.TestCase):
     def test_f2_volume_action_from_c28873a_is_still_offered(self) -> None:
         labels = self._open_on_clip("B")
 
-        self.assertIn("Volume…", labels)
+        self.assertIn("Volume du clip…", labels)
 
     def test_f3_volume_action_still_dispatches(self) -> None:
-        self._open_on_clip("B", choose="Volume…")
+        self._open_on_clip("B", choose="Volume du clip…")
 
         self.assertEqual(self.emitted_volume, [_by_name(self.clips, "B").id])
 

@@ -277,7 +277,7 @@ class TerminalOutcomeTests(_TempOut):
         self.assertEqual(seen.order, ["failed"])
         self.assertEqual(seen.cancelled, [])
         self.assertEqual(seen.finished, [])
-        self.assertIn("ffmpeg exited 1", seen.failed[0])
+        self.assertIn("s’est terminé avec le code 1", seen.failed[0])
 
     def test_a_cancel_after_a_nonzero_exit_cannot_hide_the_failure(self) -> None:
         """ffmpeg has already died nonzero when Cancel is clicked.
@@ -413,7 +413,7 @@ class StartupPublicationRaceTests(_TempOut):
         self.assertEqual(seen.cancelled, [])
         self.assertEqual(seen.finished, [])
         self.assertEqual(proc.terminate_calls, 0)
-        self.assertIn("ffmpeg exited 1", seen.failed[0])
+        self.assertIn("s’est terminé avec le code 1", seen.failed[0])
 
     def test_startup_cancel_of_a_live_child_is_a_cancellation(self) -> None:
         _worker, seen, proc = self._race(child="live")

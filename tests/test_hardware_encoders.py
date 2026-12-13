@@ -1086,7 +1086,7 @@ class GroupHEncoderUiAndSettings(unittest.TestCase):
         win = self._host.win
         win.encoder_combo = combo
         app_mod.MainWindow._apply_encoder_caps(win, {e: False for e in _ALL_HW_WORKS})
-        self.assertIn("unavailable", combo.itemText(2))
+        self.assertIn("indisponible", combo.itemText(2))
         app_mod.MainWindow._apply_encoder_caps(win, _ALL_HW_WORKS)
         self.assertEqual(combo.itemText(2), ff.ENCODER_OPTIONS[2])
         self.assertTrue(combo.model().item(2).isEnabled())
@@ -1122,7 +1122,7 @@ class GroupHEncoderUiAndSettings(unittest.TestCase):
         host.win.format_combo.setCurrentText("MP4 (H.265 + AAC)")
         app_mod.MainWindow._on_format_changed(host.win, "MP4 (H.265 + AAC)")
         self.assertFalse(combo.model().item(2).isEnabled())
-        self.assertIn("unavailable", combo.itemText(2))
+        self.assertIn("indisponible", combo.itemText(2))
         self.assertFalse(combo.model().item(3).isEnabled())
 
         # ...and it comes back when the format does.
@@ -1173,7 +1173,7 @@ class GroupHEncoderUiAndSettings(unittest.TestCase):
         idx, item = self._item(combo, "nvenc")
         self.assertEqual(combo.currentData(), "nvenc")
         self.assertTrue(item.isEnabled())
-        self.assertNotIn("unavailable", combo.itemText(idx))
+        self.assertNotIn("indisponible", combo.itemText(idx))
         self.assertEqual(
             app_mod.MainWindow._selected_encoder_pref(host.win), "nvenc")
 
@@ -1184,7 +1184,7 @@ class GroupHEncoderUiAndSettings(unittest.TestCase):
         idx, item = self._item(combo, "amf")
         self.assertEqual(combo.currentData(), "amf")
         self.assertTrue(item.isEnabled())
-        self.assertNotIn("unavailable", combo.itemText(idx))
+        self.assertNotIn("indisponible", combo.itemText(idx))
 
     def test_h14_a_probed_unavailable_encoder_still_reverts_to_automatic(
         self,
@@ -1197,7 +1197,7 @@ class GroupHEncoderUiAndSettings(unittest.TestCase):
         idx, item = self._item(combo, "nvenc")
         self.assertEqual(combo.currentData(), "auto")
         self.assertFalse(item.isEnabled())
-        self.assertIn("unavailable", combo.itemText(idx))
+        self.assertIn("indisponible", combo.itemText(idx))
         self.assertEqual(
             _FakeQSettings.store[app_mod.ENCODER_SETTINGS_KEY], "nvenc")
 
@@ -1222,7 +1222,7 @@ class GroupHEncoderUiAndSettings(unittest.TestCase):
         self.assertTrue(host.win._nvenc_available)
         # AMF was never reported, so it is still pending, not unavailable.
         self.assertTrue(amf_item.isEnabled())
-        self.assertNotIn("unavailable", combo.itemText(amf_idx))
+        self.assertNotIn("indisponible", combo.itemText(amf_idx))
         self.assertEqual(combo.currentData(), "amf")
         # ...and it is not claimed as detected hardware either.
         self.assertFalse(host.win._amf_available)
@@ -1254,11 +1254,11 @@ class GroupHEncoderUiAndSettings(unittest.TestCase):
         host, combo = self._pending_host("auto")
         with _settings({app_mod.ENCODER_SETTINGS_KEY: "auto"}):
             app_mod.MainWindow._on_format_changed(host.win, "MP4 (H.264 + AAC)")
-        self.assertNotIn("No usable", combo.toolTip())
+        self.assertNotIn("Aucun encodeur", combo.toolTip())
 
     # --- the tooltip must not present a partial probe as a finished one ---
 
-    _CHECKING = "Checking for GPU support"
+    _CHECKING = "Vérification de la compatibilité GPU…"
 
     def test_h18b_a_detected_backend_does_not_hide_a_still_pending_one(
         self,
@@ -1294,7 +1294,7 @@ class GroupHEncoderUiAndSettings(unittest.TestCase):
         tip = combo.toolTip()
         self.assertIn("NVIDIA (NVENC)", tip)
         self.assertNotIn(self._CHECKING, tip)
-        self.assertNotIn("No usable", tip)
+        self.assertNotIn("Aucun encodeur", tip)
 
     def test_h18e_all_settled_and_unusable_keeps_the_unavailable_tooltip(
         self,
@@ -1303,7 +1303,7 @@ class GroupHEncoderUiAndSettings(unittest.TestCase):
         app_mod.MainWindow._apply_encoder_caps(
             host.win, {e: False for e in _ALL_HW_WORKS})
         tip = combo.toolTip()
-        self.assertIn("No usable", tip)
+        self.assertIn("Aucun encodeur", tip)
         self.assertNotIn(self._CHECKING, tip)
 
     def test_h18f_all_settled_and_usable_keeps_the_detected_tooltip(
@@ -1315,7 +1315,7 @@ class GroupHEncoderUiAndSettings(unittest.TestCase):
         self.assertIn("NVIDIA (NVENC)", tip)
         self.assertIn("AMD (AMF)", tip)
         self.assertNotIn(self._CHECKING, tip)
-        self.assertNotIn("No usable", tip)
+        self.assertNotIn("Aucun encodeur", tip)
 
     def test_h19_a_stale_preference_still_normalizes(self) -> None:
         host, combo = self._pending_host("wildly-unknown")

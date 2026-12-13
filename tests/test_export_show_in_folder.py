@@ -175,7 +175,7 @@ class InitialStateTests(_WinCase):
         self.assertFalse(self.btn_shown())
 
     def test_action_is_labelled_show_in_folder(self) -> None:
-        self.assertEqual(self.btn().text(), "Show in folder")
+        self.assertEqual(self.btn().text(), "Afficher dans le dossier")
 
     def test_clicking_before_any_success_cannot_open_anything(self) -> None:
         self.w._on_show_in_folder()

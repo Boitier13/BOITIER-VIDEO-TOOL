@@ -24,7 +24,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
 
 from cove_video_editor import app as app_mod  # noqa: E402
 from cove_video_editor import timeline_widget as tw  # noqa: E402
@@ -306,9 +306,14 @@ class AddedAudioVolumeMuteIndependenceTests(unittest.TestCase):
 
     def _set_volume(self, pct: int) -> None:
         """Drive the real volume action, scripting only its modal dialog."""
-        with unittest.mock.patch.object(
-            app_mod.QInputDialog, "getInt",
-            staticmethod(lambda *a, **k: (pct, True)),
+        with (
+            unittest.mock.patch.object(
+                app_mod.QInputDialog, "exec",
+                return_value=QDialog.DialogCode.Accepted,
+            ),
+            unittest.mock.patch.object(
+                app_mod.QInputDialog, "intValue", return_value=pct,
+            ),
         ):
             self.win._on_added_audio_volume_requested(self.audio.id)
 

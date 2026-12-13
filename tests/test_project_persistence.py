@@ -2344,7 +2344,7 @@ class TimeDomainTests(_TempTree):
         doc = self._doc(src_start=0.0, src_end=0.0)
         with self.assertRaises(project_io.ProjectError) as ctx:
             project_io.deserialize_project(doc)
-        self.assertIn("silently expand", str(ctx.exception))
+        self.assertIn("étendrait silencieusement", str(ctx.exception))
         # ...but only where the model would actually change it. A
         # zero-length medium keeps a zero range, so it still loads.
         doc = self._doc()
@@ -2450,11 +2450,11 @@ class NativeSubtitleUiTests(_WinCase):
                 ) as info:
                     w._on_sub_style_requested()
                     self.assertEqual(
-                        info.call_args.args[1], "ASS/SSA style is embedded",
+                        info.call_args.args[1], "Le style ASS/SSA est intégré",
                     )
                     w._on_sub_sync_requested()
                     self.assertEqual(
-                        info.call_args.args[1], "ASS/SSA sync is not available",
+                        info.call_args.args[1], "Synchronisation ASS/SSA indisponible",
                     )
 
                 w._apply_sub_style_preview({
@@ -3261,7 +3261,7 @@ class StaleExportCallbackTests(_WinCase):
     def test_stale_cancellation_does_not_annotate_the_new_session(self) -> None:
         w, before, after = self._stale(lambda k: k.cancelled.emit())
         self.assertEqual(after, before)
-        self.assertNotIn("cancelled", w.export_log.toPlainText().lower())
+        self.assertNotIn("exportation annulée", w.export_log.toPlainText().lower())
 
     # -- E: failed ------------------------------------------------------
 
@@ -3303,7 +3303,7 @@ class StaleExportCallbackTests(_WinCase):
         w, worker = self._exporting()
         worker.cancelled.emit()
         self._deliver()
-        self.assertIn("cancelled", w.export_log.toPlainText().lower())
+        self.assertIn("exportation annulée", w.export_log.toPlainText().lower())
 
     # -- the commit boundary --------------------------------------------
 

@@ -4371,7 +4371,8 @@ class MainWindow(QMainWindow):
         dialog.setIntRange(0, 200)
         dialog.setIntStep(5)
         dialog.setIntValue(current)
-        dialog.setIntSuffix("%")
+        # QInputDialog has no setIntSuffix API; the label already identifies
+        # this value as a percentage on every supported Qt version.
         dialog.setOkButtonText("Valider")
         dialog.setCancelButtonText("Annuler")
         if dialog.exec() != QDialog.Accepted:

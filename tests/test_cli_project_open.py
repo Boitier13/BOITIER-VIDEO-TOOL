@@ -198,10 +198,30 @@ def test_help_states_narrow_qt_validation(capsys):
 def test_relative_paths_and_equal_form(tmp_path, monkeypatch, name):
     monkeypatch.chdir(tmp_path)
     path = tmp_path / name
+    if len(name) > 200:
+        _require_long_paths(tmp_path)
     path.touch()
     _, got, remainder = parse([f"--project={name}", "-style", "fusion"])
     assert got == path
     assert remainder == ["-style", "fusion"]
+
+
+def _windows_long_paths_supported(root: Path) -> bool:
+    """Probe the host policy instead of assuming MAX_PATH is disabled."""
+    if os.name != "nt":
+        return True
+    probe = root / ("a" * 100) / ("b" * 100) / "probe.coveproj"
+    try:
+        probe.parent.mkdir(parents=True)
+        probe.touch()
+    except OSError:
+        return False
+    return True
+
+
+def _require_long_paths(root: Path) -> None:
+    if os.name == "nt" and not _windows_long_paths_supported(root):
+        pytest.skip("Windows long-path support is not enabled on this host")
 
 
 def test_path_abspath_does_not_resolve_symlinks_or_expand_tilde(tmp_path, monkeypatch):
@@ -209,7 +229,10 @@ def test_path_abspath_does_not_resolve_symlinks_or_expand_tilde(tmp_path, monkey
     real = tmp_path / "real.coveproj"
     real.touch()
     link = tmp_path / "link.coveproj"
-    link.symlink_to(real)
+    try:
+        link.symlink_to(real)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symbolic links unavailable: {exc}")
     assert parse(["--project", str(link)])[1] == link
     tilde = tmp_path / "~" / "x.coveproj"
     tilde.parent.mkdir()
@@ -493,6 +516,7 @@ def test_real_startup_project_and_qt_options(tmp_path, qt_tokens):
 def test_real_startup_relative_equal_and_long_paths(tmp_path, name):
     parent = tmp_path
     if name.startswith("a"):
+        _require_long_paths(tmp_path)
         parent = tmp_path / ("b" * 160) / ("c" * 160)
     path = parent / name
     fixture_project(path)
@@ -515,8 +539,13 @@ def test_real_no_argument_startup(tmp_path):
 @pytest.mark.parametrize("failure", ["json", "utf8", "version", "media", "unreadable",
                                      "long", "spaces", "unicode"])
 def test_real_startup_failure_modal_once_empty_unchanged(tmp_path, failure):
-    if failure == "unreadable" and os.geteuid() == 0:
-        pytest.skip("root can read chmod 000 files")
+    if failure == "unreadable":
+        if os.name == "nt":
+            pytest.skip("chmod does not make a file unreadable on Windows")
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            pytest.skip("root can read chmod 000 files")
+    if failure == "long":
+        _require_long_paths(tmp_path)
     parent = tmp_path / ("b" * 160) / ("c" * 160) if failure == "long" else tmp_path
     name = {"long": "a" * 220, "spaces": "with spaces", "unicode": "日本語"}.get(failure, failure)
     path = parent / f"{name}.coveproj"

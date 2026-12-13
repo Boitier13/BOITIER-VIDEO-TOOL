@@ -298,7 +298,7 @@ class DraftIsNonMutatingTests(unittest.TestCase, _RectAsserts):
         self._assert_committed_untouched()
 
     def test_b2_choosing_a_preset_does_not_commit(self) -> None:
-        self._select_preset(w, SQUARE)
+        _select_preset(self.w, SQUARE)
         self._assert_committed_untouched()
 
     def test_b3_fit_to_canvas_does_not_commit(self) -> None:
@@ -313,7 +313,7 @@ class DraftIsNonMutatingTests(unittest.TestCase, _RectAsserts):
         self._assert_committed_untouched()
 
     def test_b6_a_full_draft_edit_sequence_does_not_commit(self) -> None:
-        self._select_preset(w, SQUARE)
+        _select_preset(self.w, SQUARE)
         self.w.crop_fit_btn.click()
         self.w.crop_overlay.set_normalized_rect(QRectF(0.05, 0.05, 0.5, 0.5))
         self.w.crop_reset_btn.click()

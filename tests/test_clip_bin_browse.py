@@ -143,9 +143,9 @@ class EmptyStateHintTests(unittest.TestCase):
     def test_hint_mentions_clicking_and_dropping(self) -> None:
         lines = AssetList.EMPTY_HINT
         self.assertEqual(len(lines), 2)
-        self.assertIn("click", lines[0].lower())
-        self.assertIn("drop", lines[1].lower())
-        self.assertIn("folder", lines[1].lower())
+        self.assertIn("cliquez", lines[0].lower())
+        self.assertIn("déposez", lines[1].lower())
+        self.assertIn("dossiers", lines[1].lower())
 
 
 if __name__ == "__main__":  # pragma: no cover
