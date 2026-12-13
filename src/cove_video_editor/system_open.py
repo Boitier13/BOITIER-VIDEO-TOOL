@@ -1,11 +1,10 @@
-"""Open files/folders/URLs externally without leaking AppImage env.
+"""Open local files and folders without leaking the AppImage environment.
 
 The AppImage runtime exports LD_LIBRARY_PATH pointing at the bundle's
 libraries. QDesktopServices.openUrl spawns xdg-open with the current
-environment, so the launched app (file manager, video player, browser)
-inherits it, loads the bundle's outdated libraries, and crashes on
-startup with errors like `liblzma.so.5: version XZ_5.4 not found`.
-Inside an AppImage we spawn xdg-open ourselves with a scrubbed env.
+environment, so the launched file manager or media player inherits it,
+loads the bundle's outdated libraries, and may fail to start. Inside an
+AppImage we spawn xdg-open ourselves with a scrubbed environment.
 """
 
 from __future__ import annotations
@@ -51,10 +50,3 @@ def open_local(path: str) -> None:
     if _spawn_xdg_open(path):
         return
     QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-
-
-def open_url(url: str) -> None:
-    """Open a URL in the default browser."""
-    if _spawn_xdg_open(url):
-        return
-    QDesktopServices.openUrl(QUrl(url))

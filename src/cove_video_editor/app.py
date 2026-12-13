@@ -24,7 +24,6 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QBrush,
     QColor,
-    QDesktopServices,
     QDragEnterEvent,
     QDropEvent,
     QFont,
@@ -70,7 +69,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QProgressBar,
-    QProgressDialog,
     QPushButton,
     QScrollBar,
     QSizeGrip,
@@ -89,9 +87,7 @@ from . import __version__
 from . import ffmpeg_utils as ff
 from . import project_io
 from . import theme
-from . import updater
 from .system_open import open_local as _open_local
-from .system_open import open_url as _open_url
 from .titlebar import TitleBar, FramelessResizer
 from .clip import (
     DEFAULT_IMAGE_DURATION,
@@ -1230,21 +1226,6 @@ class MainWindow(QMainWindow):
         self._check_ffmpeg()
         self._start_encoder_probe()
         self.setAcceptDrops(True)
-        # Update checker plumbing — populated on demand.
-        self._closing_down = False
-        self._update_thread: QThread | None = None
-        self._update_worker = None
-        self._update_download_thread: QThread | None = None
-        self._update_download_worker = None
-        self._update_download_cancel_check = None
-        self._update_progress: QProgressDialog | None = None
-        self._update_prompt_shown = False
-        # Kick off the first check a moment after the UI comes up so the
-        # user doesn't notice any startup hitch.
-        self._update_timer = QTimer(self)
-        self._update_timer.setSingleShot(True)
-        self._update_timer.timeout.connect(self._check_for_updates_in_background)
-        self._update_timer.start(4000)
 
     # --- frameless window helpers -------------------------------------
 
@@ -5009,29 +4990,6 @@ class MainWindow(QMainWindow):
         return False
 
     def closeEvent(self, event) -> None:  # noqa: ANN001
-        self._closing_down = True
-        self._update_timer.stop()
-        for worker in (self._update_worker, self._update_download_worker):
-            if worker is not None:
-                worker.cancel()
-        # Update workers poll cancel every ~25 ms, independently of daemon I/O.
-        # Drain/atexit joins are upper bounds. Logical deadlines do not cancel
-        # syscalls, but abandoned daemons hold no Qt objects and cannot publish.
-        # Keep any live Qt pair owned until stopped; never terminate it.
-        for thread, worker in (
-            (self._update_thread, self._update_worker),
-            (self._update_download_thread, self._update_download_worker),
-        ):
-            if thread is not None:
-                _join_or_survive(thread, worker)
-        self._update_thread = self._update_worker = None
-        self._update_download_thread = self._update_download_worker = None
-        if self._update_progress is not None:
-            # close() emits canceled and nests a dialog close here, which can
-            # prevent lastWindowClosed from quitting. Workers are cancelled above.
-            self._update_progress.hide()
-            self._update_progress.deleteLater()
-            self._update_progress = None
         for d in (self._thumb_workers, self._wave_workers, self._added_wave_workers):
             for worker in list(d.values()):
                 try:
@@ -5132,142 +5090,6 @@ class MainWindow(QMainWindow):
                 f"If you are running from source, install ffmpeg with your package "
                 f"manager or drop the binaries next to the app.",
             )
-
-    # --- auto updater ---------------------------------------------------
-
-    def _check_for_updates_in_background(self) -> None:
-        """Fire-and-forget GitHub releases poll. Silent on success/failure
-        unless a newer version shows up — then `_on_update_available` fires."""
-        if self._closing_down or self._update_thread is not None:
-            return
-        thread, worker = updater.start_check(__version__)
-        worker.updateAvailable.connect(self._on_update_available, Qt.QueuedConnection)
-        thread.finished.connect(self._on_update_check_done, Qt.QueuedConnection)
-        self._update_thread = thread
-        self._update_worker = worker
-        thread.start()
-
-    def _on_update_check_done(self) -> None:
-        self._update_thread = None
-        self._update_worker = None
-
-    def _on_update_available(self, info) -> None:
-        if self._closing_down or self._update_prompt_shown:
-            return
-        self._update_prompt_shown = True
-        self._prompt_update(info)
-
-    def _prompt_update(self, info) -> None:
-        if self._closing_down:
-            return
-        kind = updater.bundle_kind()
-        can_auto_install = kind == "appimage" and bool(info.asset_url)
-
-        msg = QMessageBox(self)
-        msg.setIcon(QMessageBox.Information)
-        msg.setWindowTitle("Cove Video Editor — update available")
-        msg.setText(
-            f"Cove Video Editor v{info.latest_version} is available.\n"
-            f"You're running v{__version__}.",
-        )
-        if can_auto_install:
-            msg.setInformativeText(
-                f"{info.asset_name} ({info.asset_size // (1024 * 1024)} MB). "
-                "The app will restart after the update.",
-            )
-            install_btn = msg.addButton("Update now", QMessageBox.AcceptRole)
-            open_btn = msg.addButton("View release", QMessageBox.HelpRole)
-            msg.addButton("Later", QMessageBox.RejectRole)
-        else:
-            msg.setInformativeText(
-                "Open the release page to download the latest installer.",
-            )
-            install_btn = None
-            open_btn = msg.addButton("View release", QMessageBox.AcceptRole)
-            msg.addButton("Later", QMessageBox.RejectRole)
-        msg.exec()
-        if self._closing_down:
-            return
-        clicked = msg.clickedButton()
-        if install_btn is not None and clicked is install_btn:
-            self._install_update(info)
-        elif open_btn is not None and clicked is open_btn:
-            _open_url(info.release_url)
-
-    def _install_update(self, info) -> None:
-        if self._closing_down:
-            return
-        if not info.asset_url:
-            _open_url(info.release_url)
-            return
-        from .portable import is_portable, portable_data_dir
-        if is_portable():
-            cache = Path(portable_data_dir("cove-video-editor")) / "cache"
-        else:
-            cache = Path(os.path.expanduser("~/.cache/cove-video-editor"))
-        cache.mkdir(parents=True, exist_ok=True)
-        dest = cache / info.asset_name
-
-        self._update_progress = QProgressDialog(
-            f"Downloading {info.asset_name}…", "Cancel", 0, 100, self,
-        )
-        self._update_progress.setWindowTitle("Updating Cove Video Editor")
-        self._update_progress.setAutoClose(False)
-        self._update_progress.setAutoReset(False)
-        self._update_progress.setMinimumDuration(0)
-        self._update_progress.setValue(0)
-
-        thread, worker = updater.start_download(info.asset_url, dest)
-        self._update_progress.canceled.connect(worker.cancel, Qt.DirectConnection)
-        # Keep this plain Event reader after thread-done clears the worker field.
-        self._update_download_cancel_check = worker.is_cancelled
-        worker.progress.connect(self._update_progress.setValue, Qt.QueuedConnection)
-        worker.finished.connect(self._on_update_downloaded, Qt.QueuedConnection)
-        worker.failed.connect(self._on_update_download_failed, Qt.QueuedConnection)
-        thread.finished.connect(self._on_update_download_thread_done, Qt.QueuedConnection)
-        self._update_download_thread = thread
-        self._update_download_worker = worker
-        thread.start()
-
-    def _on_update_downloaded(self, path: str) -> None:
-        if self._closing_down:
-            return
-        cancel_check = self._update_download_cancel_check
-        if cancel_check is not None and cancel_check():
-            # This GUI-thread commit point also catches cancellation after the
-            # worker's final check, before its queued completion is delivered.
-            try:
-                Path(path).unlink(missing_ok=True)
-            except OSError:
-                pass
-            return
-        self._update_progress.close()
-        try:
-            new_path = updater.swap_in_appimage(Path(path))
-        except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(
-                self, "Update failed",
-                f"Couldn't swap in the new AppImage:\n{exc}",
-            )
-            return
-        updater.relaunch(new_path)
-        QApplication.instance().quit()
-
-    def _on_update_download_failed(self, msg: str) -> None:
-        if self._closing_down:
-            return
-        self._update_progress.close()
-        if msg == updater.DOWNLOAD_CANCELLED_MESSAGE:
-            return
-        QMessageBox.warning(
-            self, "Update failed",
-            f"The download didn't complete:\n{msg}",
-        )
-
-    def _on_update_download_thread_done(self) -> None:
-        self._update_download_thread = None
-        self._update_download_worker = None
-
 
 def _fmt(seconds: float) -> str:
     seconds = max(0.0, seconds)
