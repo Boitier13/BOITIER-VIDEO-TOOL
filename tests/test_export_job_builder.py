@@ -23,7 +23,7 @@ from test_crop_edit_lifecycle import _asset, _clip, _win
 VIDEO = "MP4 (H.264 + AAC)"
 AUDIO = "WAV (audio only)"
 PRESETS = (
-    ("Auto (First Clip)", None),
+    ("Automatique (premier clip)", None),
     ("3840 × 2160", (3840, 2160)),
     ("1920 × 1080", (1920, 1080)),
     ("1280 × 720", (1280, 720)),
@@ -157,10 +157,13 @@ def test_gui_resolutions(window, index, label, size, fmt):
     assert window.resolution_combo.itemData(index) == size
     window.resolution_combo.setCurrentIndex(index)
     if fmt == AUDIO:
-        window.export_type_combo.setCurrentText("Audio Only")
-        assert window.format_combo.currentText() == AUDIO
-    window.format_combo.setCurrentText(fmt)
-    assert window.format_combo.currentText() == fmt
+        audio_only_index = window.export_type_combo.findData("audio_only")
+        window.export_type_combo.setCurrentIndex(audio_only_index)
+        assert window.export_type_combo.currentText() == "Audio uniquement"
+        assert window.format_combo.currentText() == "WAV (audio uniquement)"
+    format_index = window.format_combo.findData(fmt)
+    window.format_combo.setCurrentIndex(format_index)
+    assert window.format_combo.currentData() == fmt
     job = capture(window)
     assert job.fmt_key == fmt
     assert (job.width, job.height) == (size if size and fmt == VIDEO else (None, None))

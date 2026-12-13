@@ -27,6 +27,7 @@ semantics.
 """
 from __future__ import annotations
 
+import ast
 import inspect
 import os
 import re
@@ -1275,10 +1276,13 @@ class GroupZWindowsReplace(_Dest):
         made: list[Path] = []
 
         def _fake(replaced, replacement, backup):
-            # The replacement succeeds, but a *different* file ends up at
-            # the backup pathname rather than the replaced one.
+            # Allocate the foreign file before removing the old destination;
+            # otherwise a filesystem may recycle the old inode and make a
+            # new file look identical to the replaced one.
+            foreign = self.dir / "foreign-backup"
+            foreign.write_bytes(b"NOT THE REPLACED FILE")
             real_replace(replacement, replaced)
-            Path(backup).write_bytes(b"NOT THE REPLACED FILE")
+            real_replace(foreign, backup)
             made.append(Path(backup))
 
         with self._win(), unittest.mock.patch.object(
@@ -1669,14 +1673,19 @@ class GroupLPromotionFailure(_Dest):
     def test_l5_an_encode_swapped_for_another_file_is_not_promoted(self) -> None:
         """The reservation records which file it created. If what sits
         there at promotion time is a different one, it is not this run's
-        output and must not be written over the user's destination."""
+        output and must not be written over the user's destination.
+
+        Create the foreign inode before replacing the reserved path: an
+        unlink followed by an immediate create can legitimately recycle the
+        just-freed inode number on some filesystems."""
         self.out.write_bytes(b"OLD")
         worker = ExportWorker(_job(self.out))
         seen = Outcomes(worker)
 
         def _swap() -> None:
-            worker._temp_output.unlink()
-            worker._temp_output.write_bytes(b"SUBSTITUTED")
+            foreign = self.dir / "foreign-encode.mp4"
+            foreign.write_bytes(b"SUBSTITUTED")
+            os.replace(foreign, worker._temp_output)
 
         _run(worker, FakeProc(PROGRESS, rc=0, hooks={1: _swap}), writes=b"NEW")
 
@@ -2108,8 +2117,12 @@ class GroupABCleanupIdentity(_Dest):
     irreversible, so it has to prove the same thing."""
 
     def _swap_temp_during(self, worker: ExportWorker) -> None:
-        worker._temp_output.unlink()
-        worker._temp_output.write_bytes(b"SOMEONE ELSE'S FILE")
+        # Allocate the foreign inode while the owned file still exists so
+        # filesystems that recycle recently freed inode numbers do not make
+        # this adversarial replacement look like the original file.
+        foreign = self.dir / "foreign-temp"
+        foreign.write_bytes(b"SOMEONE ELSE'S FILE")
+        os.replace(foreign, worker._temp_output)
 
     def test_ab1_a_replacement_planted_at_the_temp_path_survives_cleanup(
             self) -> None:
@@ -2265,8 +2278,18 @@ class GroupVStructure(_Dest):
         self.assertEqual(re.findall(r"os\.replace\((\w+), (\w+)\)", src),
                          [("temp", "final")])
         self.assertIn("_restore_replaced_file(backup, final)", src)
-        for banned in ("shutil.copy", "shutil.move", ".rename("):
-            self.assertNotIn(banned, src)
+        calls = [
+            node for node in ast.walk(ast.parse(src))
+            if isinstance(node, ast.Call)
+        ]
+        targets = [ast.unparse(node.func) for node in calls]
+        for banned in ("shutil.copy", "shutil.move"):
+            self.assertNotIn(banned, targets)
+        self.assertFalse(
+            any(isinstance(node.func, ast.Attribute) and node.func.attr == "rename"
+                for node in calls),
+            "rename would bypass the guarded replacement boundary",
+        )
 
     def test_v4_the_metadata_helper_only_ever_writes_to_the_encode(self) -> None:
         """It is handed the file about to be replaced. Reading it is the

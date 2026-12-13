@@ -97,13 +97,13 @@ jobs:
                       f"{case.get('classname', '')}::{case.get('name', '')}: {detail}"
                   )
           if failures:
-              message = "\n".join(failures[:40])
+              for failure in failures[:40]:
+                  message = failure.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::error title=pytest failure::{message}")
               if len(failures) > 40:
-                  message += f"\n... and {len(failures) - 40} more failures"
+                  print(f"::error title=pytest failures::{len(failures) - 40} more omitted")
           else:
-              message = "pytest failed without a JUnit failure report"
-          message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print(f"::error title=pytest failures::{message}")
+              print("::error title=pytest failure::pytest failed without a JUnit failure report")
           PY
           fi
           exit "$result"
