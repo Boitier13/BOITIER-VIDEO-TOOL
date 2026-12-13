@@ -69,7 +69,44 @@ jobs:
         env:
           PYTHONPATH: src
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -q
+        run: |
+          set +e
+          python -m pytest -q --junitxml=pytest-results.xml
+          result=$?
+          if [ "$result" -ne 0 ]; then
+            python - <<'PY'
+          from xml.etree import ElementTree
+          from pathlib import Path
+
+          report = Path("pytest-results.xml")
+          failures = []
+          if report.exists():
+              root = ElementTree.parse(report).getroot()
+              for case in root.iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is None:
+                      continue
+                  detail = failure.get("message", "").strip()
+                  if not detail:
+                      detail = (failure.text or "").strip().splitlines()[-1:]
+                      detail = detail[0] if detail else "(no failure detail)"
+                  detail = " ".join(detail.split())[:500]
+                  failures.append(
+                      f"{case.get('classname', '')}::{case.get('name', '')}: {detail}"
+                  )
+          if failures:
+              message = "\n".join(failures[:40])
+              if len(failures) > 40:
+                  message += f"\n... and {len(failures) - 40} more failures"
+          else:
+              message = "pytest failed without a JUnit failure report"
+          message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error title=pytest failures::{message}")
+          PY
+          fi
+          exit "$result"
 
       - name: Smoke-test every supported export format
         if: matrix.python-version == '3.12'
