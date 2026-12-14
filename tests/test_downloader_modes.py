@@ -32,6 +32,27 @@ def _argument_value(command: list[str], option: str) -> str:
     return command[command.index(option) + 1]
 
 
+def test_both_modes_request_machine_readable_progress(tmp_path):
+    for mode in d.DOWNLOAD_MODES:
+        command = _command(tmp_path, mode=mode)
+        assert "--newline" in command
+        assert "--progress" in command
+        assert _argument_value(command, "--color") == "never"
+        assert _argument_value(command, "--progress-template") == (
+            "download:BOITIER_PROGRESS %(progress._percent_str)s"
+        )
+
+
+@pytest.mark.parametrize(("line", "expected"), [
+    ("[download] 25.5% of 8.00MiB at 1.00MiB/s ETA 00:06", 25),
+    ("BOITIER_PROGRESS   74.8%", 74),
+    ("\x1b[34mBOITIER_PROGRESS 100.0%\x1b[0m", 100),
+    ("BOITIER_PROGRESS N/A%", None),
+])
+def test_progress_parser_accepts_machine_template_and_default_output(line, expected):
+    assert d.DownloadWorker._progress_percent(line) == expected
+
+
 def test_video_options_cover_requested_resolutions(tmp_path):
     for height in (360, 240, 144):
         assert f"{height}p" in d.QUALITY_FORMATS

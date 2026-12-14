@@ -40,6 +40,9 @@ startup on clean Linux and Windows runners before staging a draft GitHub Release
 - **Reliable local downloads:** locate the new MP4 or MP3 if yt-dlp omits its
   final path line. Downloads stay in the chosen folder and are not imported
   into the project or timeline automatically; import them later only if desired.
+- **Visible progress:** request stable, newline-delimited progress from yt-dlp,
+  show activity while it prepares the download, then display the percentage in
+  both the progress bar and status text.
 
 ## Inherited v2.5.0 baseline
 

@@ -191,7 +191,9 @@ def command(tmp_path, **kwargs):
 @pytest.mark.parametrize("quality", list(d.QUALITY_FORMATS))
 def test_none_command_parity(tmp_path, quality):
     cmd = command(tmp_path, quality=quality)
-    assert cmd == ["python", "-m", "yt_dlp", "--ignore-config", "--newline", "--no-playlist",
+    assert cmd == ["python", "-m", "yt_dlp", "--ignore-config", "--newline", "--progress",
+                   "--color", "never", "--progress-template",
+                   "download:BOITIER_PROGRESS %(progress._percent_str)s", "--no-playlist",
                    "--merge-output-format", "mp4", "--remux-video", "mp4", "--format-sort",
                    "vcodec:h264,acodec:aac,ext:mp4:m4a", "-f", d.QUALITY_FORMATS[quality],
                    "-P", str(tmp_path), "-o", "%(title).200B [%(id)s].%(ext)s",
@@ -742,6 +744,11 @@ def test_details_config_once_without_empty_lines(monkeypatch, tmp_path, offline)
     dialog.folder_edit.setText(str(tmp_path))
     try:
         dialog._start_download()
+        assert (dialog.progress_bar.minimum(), dialog.progress_bar.maximum()) == (0, 0)
+        dialog._on_download_progress(42)
+        assert (dialog.progress_bar.minimum(), dialog.progress_bar.maximum(),
+                dialog.progress_bar.value()) == (0, 100, 42)
+        assert dialog.progress_bar.isTextVisible() and dialog.progress_bar.format() == "%p%"
         dialog._worker._version_details(d._yt_dlp_command(), os.environ.copy())
         QApplication.processEvents()
         text = dialog.details_edit.toPlainText()

@@ -30,7 +30,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-_PROGRESS_RE = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
+_PROGRESS_RE = re.compile(
+    r"(?:BOITIER_PROGRESS|\[download\])\s*:?\s*(\d+(?:[.,]\d+)?)\s*%",
+    re.IGNORECASE,
+)
 _ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _QUOTED_MEDIA_PATH_RE = re.compile(r"[\"']([^\"'\r\n]+\.(?:mp4|mp3))[\"']", re.IGNORECASE)
 
@@ -151,7 +154,15 @@ def build_download_command(base_command, *, url, quality, output_folder,
 
     # Pin-verified yt-dlp 2026.12.12 options. External config is ignored so
     # it cannot enable cookies behind the user's visible consent choice.
-    cmd = [*base_command, "--ignore-config", "--newline", "--no-playlist"]
+    cmd = [
+        *base_command,
+        "--ignore-config",
+        "--newline",
+        "--progress",
+        "--color", "never",
+        "--progress-template", "download:BOITIER_PROGRESS %(progress._percent_str)s",
+        "--no-playlist",
+    ]
     if mode == "audio":
         cmd.extend([
             "--extract-audio", "--audio-format", "mp3",
@@ -460,7 +471,7 @@ class DownloadWorker(QObject):
                 if pct is not None:
                     last_pct = max(last_pct, pct)
                     self.progress.emit(last_pct)
-                    self.status.emit("Téléchargement en cours…")
+                    self.status.emit(f"Téléchargement en cours… {last_pct}%")
                     continue
                 maybe_path = self._path_from_line(line)
                 if maybe_path is not None:
@@ -572,10 +583,12 @@ class DownloadWorker(QObject):
 
     @staticmethod
     def _progress_percent(line: str) -> int | None:
-        match = _PROGRESS_RE.search(line)
+        clean = _ANSI_RE.sub("", str(line))
+        match = _PROGRESS_RE.search(clean)
         if not match:
             return None
-        return max(0, min(100, int(float(match.group(1)))))
+        percent = float(match.group(1).replace(",", "."))
+        return max(0, min(100, int(percent)))
 
     @staticmethod
     def _is_warning_line(line: str) -> bool:
@@ -785,6 +798,10 @@ class DownloadVideoDialog(QDialog):
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
+        self.progress_bar.setTextVisible(True)
+        self.progress_bar.setFormat("%p%")
+        self.progress_bar.setMinimumHeight(18)
+        self.progress_bar.setAccessibleName("Progression du téléchargement")
         root.addWidget(self.progress_bar)
 
         self.status_label = QLabel("Prêt")
@@ -941,8 +958,8 @@ class DownloadVideoDialog(QDialog):
             for key, value in auth.items():
                 self._settings.setValue("downloader/" + key, value)
         self.details_edit.clear()  # The worker supplies the config note with its diagnostics.
-        self.progress_bar.setValue(0)
-        self.status_label.setText("Démarrage du téléchargement…")
+        self.progress_bar.setRange(0, 0)  # Show activity while yt-dlp resolves formats/metadata.
+        self.status_label.setText("Préparation du téléchargement…")
         self.download_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
         self.url_edit.setEnabled(False)
@@ -964,7 +981,7 @@ class DownloadVideoDialog(QDialog):
         )
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
-        worker.progress.connect(self.progress_bar.setValue, Qt.QueuedConnection)
+        worker.progress.connect(self._on_download_progress, Qt.QueuedConnection)
         worker.status.connect(self.status_label.setText, Qt.QueuedConnection)
         worker.details.connect(self._append_details, Qt.QueuedConnection)
         worker.finished.connect(self._download_finished, Qt.QueuedConnection)
@@ -979,6 +996,12 @@ class DownloadVideoDialog(QDialog):
         self._thread = thread
         self._worker = worker
         thread.start()
+
+    def _on_download_progress(self, percent: int) -> None:
+        """Switch from the startup activity animation to a visible percentage."""
+        if self.progress_bar.maximum() == 0:
+            self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(max(0, min(100, int(percent))))
 
     def _cancel_download(self) -> None:
         if self._worker is not None:
@@ -1007,6 +1030,9 @@ class DownloadVideoDialog(QDialog):
         self._reset_controls()
 
     def _reset_controls(self) -> None:
+        if self.progress_bar.maximum() == 0:
+            self.progress_bar.setRange(0, 100)
+            self.progress_bar.setValue(0)
         self.download_btn.setEnabled(True)
         self.cancel_btn.setEnabled(False)
         self.url_edit.setEnabled(True)
