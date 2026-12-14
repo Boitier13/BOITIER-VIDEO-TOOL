@@ -125,13 +125,14 @@ jobs:
 
       - name: Install Qt runtime libraries
         run: |
-          # PySide6.QtMultimedia loads VA-API even for the CLI --help smoke test.
+          # PySide6.QtMultimedia loads VA-API and PulseAudio libraries even for --help.
           sudo apt-get update
           sudo apt-get install -y \
             libdbus-1-3 \
             libegl1 \
             libfuse2 \
             libgl1 \
+            libpulse0 \
             libva-drm2 \
             libxcb-cursor0 \
             libxcb-icccm4 \
