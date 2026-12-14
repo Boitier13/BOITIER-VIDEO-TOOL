@@ -37,8 +37,9 @@ startup on clean Linux and Windows runners before staging a draft GitHub Release
   cannot improve on the quality of the source stream.
 - **Updated YouTube extractor:** release builds bundle SHA-256-verified
   yt-dlp 2026.12.12.
-- **More reliable import:** locate the new output if yt-dlp omits its final
-  path line; imported audio is added to the audio track at the playhead.
+- **Reliable local downloads:** locate the new MP4 or MP3 if yt-dlp omits its
+  final path line. Downloads stay in the chosen folder and are not imported
+  into the project or timeline automatically; import them later only if desired.
 
 ## Inherited v2.5.0 baseline
 
@@ -86,18 +87,16 @@ The numbered history below describes the upstream Cove codebase and is retained 
 
 ## What's new in v2.1.0
 
-- **Download Video workflow** - new toolbar button opens a native PySide6
-  download dialog. Paste a URL, pick a destination, and the file is
-  downloaded via `yt-dlp` and dropped straight onto the timeline at the
-  playhead. No detour through the OS file manager.
+- **Download media workflow** - a toolbar button opens a native PySide6
+  download dialog. Paste a URL, choose a destination, and yt-dlp saves the
+  file there. Downloads are not automatically added to the project or timeline;
+  import them through the normal media controls only if you want to edit them.
   Builds bundle yt-dlp 2026.12.12 with SHA-256 verification (Linux x86_64 and
   Windows x86_64). BOITIER VIDEO TOOL selects its bundled copy automatically; source installs
   can use an installed yt-dlp when no bundle is present.
 - **Editor-friendly MP4 preference** - the downloader prefers H.264 video
   with AAC audio in an MP4 container so the result imports cleanly into
-  the editor without re-encoding.
-- **Auto-import after download** - the downloaded clip is added to the
-  Video bin and inserted at the current playhead automatically.
+  the editor without re-encoding if you choose to import it.
 - **Preview layout resize fix (issue #1)** - the preview pane now resizes
   correctly when the window is resized or the timeline track divider is
   dragged.
