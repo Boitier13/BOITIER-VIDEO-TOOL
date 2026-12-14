@@ -131,6 +131,7 @@ jobs:
             libegl1 \
             libfuse2 \
             libgl1 \
+            libva-drm2 \
             libxcb-cursor0 \
             libxcb-icccm4 \
             libxcb-keysyms1 \
