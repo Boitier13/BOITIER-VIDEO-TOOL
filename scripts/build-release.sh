@@ -7,7 +7,7 @@
 # Downloads static ffmpeg+ffprobe and yt-dlp builds automatically.
 #
 # Env vars:
-#   VERSION=2.5.0     # version tag used in artifact filenames
+#   VERSION=2.5.1     # version tag used in artifact filenames
 #   SKIP_DEB=1        # build only the AppImage (iteration shortcut)
 #
 # Output lands in release/.
@@ -18,7 +18,7 @@ cd "$ROOT"
 
 APP_NAME="boitier-video-tool"
 DISPLAY_NAME="BOITIER VIDEO TOOL"
-VERSION="${VERSION:-2.5.0}"
+VERSION="${VERSION:-2.5.1}"
 ARCH="x86_64"
 DEB_ARCH="amd64"
 RELEASE_DIR="$ROOT/release"

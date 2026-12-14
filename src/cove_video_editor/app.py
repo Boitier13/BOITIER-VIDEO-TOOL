@@ -2148,11 +2148,12 @@ class MainWindow(QMainWindow):
         self.merge_btn.clicked.connect(self._on_merge_button_clicked)
         self.delete_clip_btn = QPushButton("Supprimer le clip")
         self.delete_clip_btn.clicked.connect(self._delete_selected_clip)
-        self.download_video_btn = QPushButton("Télécharger une vidéo")
-        self.download_video_btn.setToolTip(
-            "Télécharger une vidéo depuis une URL et l’ajouter à la tête de lecture"
+        self.download_media_btn = QPushButton("Télécharger un média")
+        self.download_media_btn.setToolTip(
+            "Télécharger une vidéo ou un audio dans le dossier choisi, "
+            "sans l’ajouter au projet"
         )
-        self.download_video_btn.clicked.connect(self._on_download_video_clicked)
+        self.download_media_btn.clicked.connect(self._on_download_media_clicked)
         self.crop_btn = QPushButton("Recadrer")
         self.crop_btn.setCheckable(True)
         self.crop_btn.toggled.connect(self._on_crop_toggled)
@@ -2191,7 +2192,7 @@ class MainWindow(QMainWindow):
         transport.addWidget(self.split_btn)
         transport.addWidget(self.merge_btn)
         transport.addWidget(self.delete_clip_btn)
-        transport.addWidget(self.download_video_btn)
+        transport.addWidget(self.download_media_btn)
         transport.addSpacing(4)
         transport.addWidget(self.crop_btn)
         transport.addWidget(self.crop_aspect_combo)
@@ -2453,9 +2454,9 @@ class MainWindow(QMainWindow):
             self.crop_overlay.raise_()
         return super().eventFilter(obj, event)
 
-    # --- video download ------------------------------------------------
+    # --- media download ------------------------------------------------
 
-    def _on_download_video_clicked(self) -> None:
+    def _on_download_media_clicked(self) -> None:
         existing = self._download_dialog
         if existing is not None and existing.isVisible():
             existing.raise_()
@@ -2472,7 +2473,7 @@ class MainWindow(QMainWindow):
 
         dlg = DownloadVideoDialog(self, ffmpeg_path=ffmpeg_path,
                                   settings=QSettings(SETTINGS_ORG, SETTINGS_APP))
-        dlg.downloadFinished.connect(self._on_download_video_finished)
+        dlg.downloadFinished.connect(self._on_download_media_finished)
 
         def _clear_dialog(_result: int) -> None:
             if self._download_dialog is dlg:
@@ -2484,21 +2485,13 @@ class MainWindow(QMainWindow):
         dlg.raise_()
         dlg.activateWindow()
 
-    def _on_download_video_finished(self, path: Path) -> None:
-        insert_t = self.timeline.playhead()
-        existing = next((a for a in self._assets.values() if a.path == path), None)
-        if existing is None:
-            self._import_paths([path], append_to_timeline=False)
-            existing = next((a for a in self._assets.values() if a.path == path), None)
-        if existing is None or existing.kind != "video":
-            _show_warning(
-                self,
-                "Échec de l’importation",
-                f"Le fichier téléchargé n’a pas pu être importé : {path.name}",
-            )
-            return
-        self._insert_clip_at(existing.id, insert_t)
-        self.status.showMessage(f"Téléchargé et ajouté : {path.name}.", 6000)
+    def _on_download_media_finished(self, path: Path) -> None:
+        """Confirm the local download without importing it into the project."""
+        self.status.showMessage(
+            f"Téléchargement terminé — {path.name} enregistré dans {path.parent} "
+            "(non importé dans le projet).",
+            12000,
+        )
 
     # --- importing ----------------------------------------------------
 

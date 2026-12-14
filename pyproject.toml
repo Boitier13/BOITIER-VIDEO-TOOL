@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "boitier-video-tool"
-version = "2.5.0"
+version = "2.5.1"
 description = "BOITIER VIDEO TOOL: an independent offline video editor derived from Cove Video Editor, with a multi-clip timeline, audio tracks, subtitles, crop tools and multi-format export"
 readme = "README.md"
 requires-python = ">=3.10"
