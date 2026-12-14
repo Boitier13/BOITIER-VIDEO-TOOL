@@ -148,7 +148,7 @@ jobs:
   windows-preview-build:
     name: Build downloadable Windows preview
     if: github.event_name == 'pull_request'
-    needs: [pytest, downloader-windows]
+    needs: [downloader-windows]
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
