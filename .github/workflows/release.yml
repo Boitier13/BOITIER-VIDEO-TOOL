@@ -146,19 +146,54 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           set -euo pipefail
+          report_failure() {
+            local title="$1"
+            local detail="$2"
+            detail="${detail//'%'/'%25'}"
+            detail="${detail//$'\r'/'%0D'}"
+            detail="${detail//$'\n'/'%0A'}"
+            printf '::error title=%s::%s\n' "$title" "${detail:0:500}"
+          }
+
+          run_checked() {
+            local label="$1"
+            local status
+            shift
+            if COMMAND_OUTPUT="$("$@" 2>&1)"; then
+              printf '%s\n' "$COMMAND_OUTPUT"
+            else
+              status=$?
+              printf '%s\n' "$COMMAND_OUTPUT" >&2
+              report_failure "$label failed" "exit $status: $COMMAND_OUTPUT"
+              return "$status"
+            fi
+          }
+
           appimage="$(find "$PWD/artifacts/linux-appimage" -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
           deb="$(find "$PWD/artifacts/linux-deb" -maxdepth 1 -type f -name '*.deb' -print -quit)"
-          test -n "$appimage" || { echo "AppImage artifact missing" >&2; exit 1; }
-          test -n "$deb" || { echo ".deb artifact missing" >&2; exit 1; }
+          if [[ -z "$appimage" ]]; then
+            report_failure "Missing AppImage artifact" "No .AppImage file was downloaded"
+            exit 1
+          fi
+          if [[ -z "$deb" ]]; then
+            report_failure "Missing .deb artifact" "No .deb file was downloaded"
+            exit 1
+          fi
           chmod +x "$appimage"
-          appimage_help="$("$appimage" --help 2>&1)"
-          printf '%s\n' "$appimage_help"
-          grep -Fq 'BOITIER VIDEO TOOL' <<< "$appimage_help"
-          sudo apt-get install -y "$deb"
-          dpkg -s boitier-video-tool
-          deb_help="$(boitier-video-tool --help 2>&1)"
-          printf '%s\n' "$deb_help"
-          grep -Fq 'BOITIER VIDEO TOOL' <<< "$deb_help"
+          run_checked "AppImage --help" "$appimage" --help
+          appimage_help="$COMMAND_OUTPUT"
+          if ! grep -Fq 'BOITIER VIDEO TOOL' <<< "$appimage_help"; then
+            report_failure "AppImage help marker missing" "$appimage_help"
+            exit 1
+          fi
+          run_checked "Install .deb" sudo apt-get install -y "$deb"
+          run_checked "Verify installed .deb" dpkg -s boitier-video-tool
+          run_checked "Installed executable --help" boitier-video-tool --help
+          deb_help="$COMMAND_OUTPUT"
+          if ! grep -Fq 'BOITIER VIDEO TOOL' <<< "$deb_help"; then
+            report_failure "Installed executable help marker missing" "$deb_help"
+            exit 1
+          fi
 
   validate-windows:
     name: Install and smoke-test Windows packages on a clean runner
