@@ -27,6 +27,19 @@ startup on clean Linux and Windows runners before staging a draft GitHub Release
 
 ---
 
+## What's new in v2.5.1
+
+- **More download resolutions:** choose a maximum of 1080p, 720p, 480p,
+  360p, 240p, or 144p. The downloader selects the best available format at
+  or below the chosen height and outputs MP4.
+- **Audio-only downloads:** download an MP3 from a supported media URL at
+  best VBR quality or a selected bitrate from 320 to 96 kbit/s. Encoding
+  cannot improve on the quality of the source stream.
+- **Updated YouTube extractor:** release builds bundle SHA-256-verified
+  yt-dlp 2026.12.12.
+- **More reliable import:** locate the new output if yt-dlp omits its final
+  path line; imported audio is added to the audio track at the playhead.
+
 ## Inherited v2.5.0 baseline
 
 The numbered history below describes the upstream Cove codebase and is retained for context; BOITIER-specific changes begin with this independent project.
@@ -77,7 +90,7 @@ The numbered history below describes the upstream Cove codebase and is retained 
   download dialog. Paste a URL, pick a destination, and the file is
   downloaded via `yt-dlp` and dropped straight onto the timeline at the
   playhead. No detour through the OS file manager.
-  Builds bundle yt-dlp 2026.08.19 with SHA-256 verification (Linux x86_64 and
+  Builds bundle yt-dlp 2026.12.12 with SHA-256 verification (Linux x86_64 and
   Windows x86_64). BOITIER VIDEO TOOL selects its bundled copy automatically; source installs
   can use an installed yt-dlp when no bundle is present.
 - **Editor-friendly MP4 preference** - the downloader prefers H.264 video
@@ -373,13 +386,13 @@ Both Linux scripts download ffmpeg automatically.
 ### Linux - AppImage + .deb
 
 ```bash
-VERSION=2.5.0 bash scripts/build-release.sh
+VERSION=2.5.1 bash scripts/build-release.sh
 # Output in release/:
-#   BOITIER-VIDEO-TOOL-2.5.0-x86_64.AppImage
-#   boitier-video-tool_2.5.0_amd64.deb
+#   BOITIER-VIDEO-TOOL-2.5.1-x86_64.AppImage
+#   boitier-video-tool_2.5.1_amd64.deb
 ```
 
-`SKIP_DEB=1 VERSION=2.5.0 bash scripts/build-release.sh` builds just the
+`SKIP_DEB=1 VERSION=2.5.1 bash scripts/build-release.sh` builds just the
 AppImage.
 
 ### Windows - Setup.exe + Portable.exe (native)
@@ -388,10 +401,10 @@ Requires [Inno Setup 6](https://jrsoftware.org/isdl.php) (pre-installed on
 GitHub Actions' `windows-latest`).
 
 ```powershell
-.\build.ps1 -Version 2.5.0
+.\build.ps1 -Version 2.5.1
 # Output in release\:
-#   boitier-video-tool-2.5.0-Setup.exe
-#   boitier-video-tool-2.5.0-Portable.exe
+#   boitier-video-tool-2.5.1-Setup.exe
+#   boitier-video-tool-2.5.1-Portable.exe
 ```
 
 ### Windows - Setup.exe + Portable.exe (from Linux, via Wine)
@@ -402,15 +415,15 @@ provisions Python 3.12 for Windows, PySide6, Pillow, PyInstaller, and Inno
 Setup 6; subsequent runs reuse those tools.
 
 ```bash
-VERSION=2.5.0 bash scripts/build-windows-wine.sh
+VERSION=2.5.1 bash scripts/build-windows-wine.sh
 # Output in release/:
-#   boitier-video-tool-2.5.0-Setup.exe
-#   boitier-video-tool-2.5.0-Portable.exe
+#   boitier-video-tool-2.5.1-Setup.exe
+#   boitier-video-tool-2.5.1-Portable.exe
 ```
 
 ### Automated release via GitHub Actions
 
-Push a tag matching `v*` (for example, `v2.5.0`) to run
+Push a tag matching `v*` (for example, `v2.5.1`) to run
 `.github/workflows/release.yml`. It reuses the unit and export smoke tests,
 builds both platforms, then smoke-installs/starts the AppImage, `.deb`, Setup,
 and Portable packages on fresh runners. Only after those checks pass does it
@@ -419,7 +432,8 @@ create a draft GitHub Release; publishing that draft is a deliberate review step
 ### Tests and clean-runner checks
 
 `.github/workflows/tests.yml` runs on branch pushes and pull requests, testing
-Python 3.10 and 3.12 on Ubuntu. The Python 3.12 job also runs
+Python 3.10 and 3.12 on Ubuntu, plus the downloader and media-import tests on a
+clean Windows runner. The Python 3.12 Ubuntu job also runs
 `scripts/smoke-export-formats.py`, which exercises the supported export formats
 against generated media and validates the results with `ffprobe`. Release builds
 reuse this workflow before packaging; a separate pair of fresh runners smoke-test

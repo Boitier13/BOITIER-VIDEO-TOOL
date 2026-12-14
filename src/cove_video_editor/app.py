@@ -2148,9 +2148,9 @@ class MainWindow(QMainWindow):
         self.merge_btn.clicked.connect(self._on_merge_button_clicked)
         self.delete_clip_btn = QPushButton("Supprimer le clip")
         self.delete_clip_btn.clicked.connect(self._delete_selected_clip)
-        self.download_video_btn = QPushButton("Télécharger une vidéo")
+        self.download_video_btn = QPushButton("Télécharger un média")
         self.download_video_btn.setToolTip(
-            "Télécharger une vidéo depuis une URL et l’ajouter à la tête de lecture"
+            "Télécharger une vidéo ou un audio depuis une URL et l’ajouter au projet"
         )
         self.download_video_btn.clicked.connect(self._on_download_video_clicked)
         self.crop_btn = QPushButton("Recadrer")
@@ -2490,15 +2490,20 @@ class MainWindow(QMainWindow):
         if existing is None:
             self._import_paths([path], append_to_timeline=False)
             existing = next((a for a in self._assets.values() if a.path == path), None)
-        if existing is None or existing.kind != "video":
+        expected_kind = "audio" if path.suffix.lower() in AUDIO_EXTS else "video"
+        if existing is None or existing.kind != expected_kind:
             _show_warning(
                 self,
                 "Échec de l’importation",
                 f"Le fichier téléchargé n’a pas pu être importé : {path.name}",
             )
             return
+        if expected_kind == "audio":
+            self._append_added_audio(path, initial_offset=insert_t)
+            self.status.showMessage(f"Audio téléchargé et ajouté à la piste : {path.name}.", 6000)
+            return
         self._insert_clip_at(existing.id, insert_t)
-        self.status.showMessage(f"Téléchargé et ajouté : {path.name}.", 6000)
+        self.status.showMessage(f"Vidéo téléchargée et ajoutée : {path.name}.", 6000)
 
     # --- importing ----------------------------------------------------
 

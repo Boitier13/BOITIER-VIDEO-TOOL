@@ -37,9 +37,9 @@ def _bash_available() -> bool:
     return result.returncode == 0 and "GNU bash" in (result.stdout + result.stderr)
 
 
-ORACLE = {"schema": 1, "tag": "2026.08.19", "assets": {
-    "windows-x86_64": {"name": "yt-dlp.exe", "sha256": "66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a"},
-    "linux-x86_64": {"name": "yt-dlp_linux", "sha256": "58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a"}}}
+ORACLE = {"schema": 1, "tag": "2026.12.12", "assets": {
+    "windows-x86_64": {"name": "yt-dlp.exe", "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6"},
+    "linux-x86_64": {"name": "yt-dlp_linux", "sha256": "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a"}}}
 
 
 def test_literal_pin_oracle():
@@ -145,7 +145,7 @@ sys.exit(22 if os.environ['CASE'] in ('curl-failure', 'missing-asset') else 0)
     if success:
         assert dest.read_bytes() == payload
         assert stat.S_IMODE(dest.stat().st_mode) == (0o755 if platform.startswith("linux") else 0o644)
-        assert f"yt-dlp 2026.08.19 {ORACLE['assets'][platform]['name']} sha256 {expected} verified" in result.stdout
+        assert f"yt-dlp 2026.12.12 {ORACLE['assets'][platform]['name']} sha256 {expected} verified" in result.stdout
         if platform.startswith("linux"):
             assert os.access(dest, os.X_OK)
     else:
@@ -157,7 +157,7 @@ sys.exit(22 if os.environ['CASE'] in ('curl-failure', 'missing-asset') else 0)
         assert not calls.exists() and "cached yt-dlp verified" in result.stdout
     elif success or case in ("wrong", "truncated", "curl-failure", "missing-asset", "cache-invalid-bad"):
         args = json.loads(calls.read_text())
-        assert args[-1] == f"https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/{ORACLE['assets'][platform]['name']}"
+        assert args[-1] == f"https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/{ORACLE['assets'][platform]['name']}"
         assert "latest" not in args[-1]
         for flag in ("--fail", "--location", "--silent", "--show-error"):
             assert flag in args

@@ -88,7 +88,7 @@ class FakeProbe(FakeProc):
         if self.kind == "timeout":
             raise subprocess.TimeoutExpired("version", timeout)
         self.done = True
-        return "2026.08.19", None
+        return "2026.12.12", None
 
 
 @pytest.fixture
@@ -328,6 +328,15 @@ def test_last_valid_report_wins(monkeypatch, tmp_path, offline):
     assert result == ("finished", last)
 
 
+def test_worker_recovers_new_mp4_when_yt_dlp_omits_its_path(monkeypatch, tmp_path, offline):
+    downloaded = tmp_path / "downloaded.mp4"
+    proc = FakeProc(hook=lambda: downloaded.write_bytes(b"new output"))
+
+    result, *_ = run_worker(monkeypatch, tmp_path, proc)
+
+    assert result == ("finished", downloaded)
+
+
 @pytest.mark.parametrize("probe", ["ok", "timeout", "failure"])
 def test_version_probe(monkeypatch, tmp_path, offline, probe):
     child = FakeProbe(probe)
@@ -339,7 +348,7 @@ def test_version_probe(monkeypatch, tmp_path, offline, probe):
     assert child.timeout == 10 and child.options["encoding"] == "utf-8" and child.done
     assert child.options["errors"] == "replace" and not child.options.get("shell")
     assert child.killed == (probe == "timeout") and child.waits == [3]
-    assert ("2026.08.19" if probe == "ok" else "version inconnue") in details[0]
+    assert ("2026.12.12" if probe == "ok" else "version inconnue") in details[0]
     assert "(installé sur le système)" in details[0] and d.CONFIG_NOTE in details[0]
 
 
@@ -399,8 +408,9 @@ def test_missing_and_prelaunch_cancel(monkeypatch, tmp_path, offline):
 def test_dialog_displays_french_without_changing_stored_keys():
     dialog = d.DownloadVideoDialog()
     try:
-        assert dialog.windowTitle() == "Télécharger une vidéo"
-        assert dialog.url_edit.accessibleName() == "Adresse Web de la vidéo"
+        assert dialog.windowTitle() == "Télécharger une vidéo ou un audio"
+        assert dialog.mode_combo.currentData() == "video"
+        assert dialog.url_edit.accessibleName() == "Adresse Web de la vidéo ou de l’audio"
         assert dialog.quality_combo.itemText(0) == "Meilleure qualité"
         assert dialog.quality_combo.itemData(0) == "Best"
         assert [dialog.auth_combo.itemText(i) for i in range(dialog.auth_combo.count())] == [
@@ -784,12 +794,12 @@ def test_explicit_cookie_arguments_still_redacted(text):
 @pytest.mark.parametrize("profile", ["file", "session", "a"])
 def test_fixed_no_mp4_and_validation_copy(monkeypatch, tmp_path, offline, profile):
     result, *_ = run_worker(monkeypatch, tmp_path, FakeProc(), browser_profile=profile)
-    assert result == ("failed", "Téléchargement terminé, mais yt-dlp n’a signalé aucun fichier MP4 valide dans le dossier de destination.")
+    assert result == ("failed", "Téléchargement terminé, mais aucun fichier MP4 valide n’a été retrouvé dans le dossier de destination. Consultez « Détails » pour le diagnostic.")
     worker = d.DownloadWorker("-invalid", "Best", tmp_path, browser_profile=profile)
     failures = []
     worker.failed.connect(failures.append)
     worker.run()
-    assert failures == ["Saisissez l’URL d’une vidéo. Elle ne doit pas commencer par « - »."]
+    assert failures == ["Saisissez l’URL d’une vidéo ou d’un audio. Elle ne doit pas commencer par « - »."]
 
 
 def test_auth_consent_hints():
@@ -995,12 +1005,12 @@ def test_worker_uses_automatically_discovered_yt_dlp(monkeypatch, tmp_path):
     result, calls, details, *_ = run_worker(monkeypatch, tmp_path, FakeProc([str(video)]))
     assert result == ("finished", video)
     assert calls[0][0][0] == selected.command[0]
-    assert "yt-dlp 2026.08.19 (inclus)" in "\n".join(details)
+    assert "yt-dlp 2026.12.12 (inclus)" in "\n".join(details)
 
 
 @pytest.mark.parametrize("token,expected", [
-    ("2026.08.19", "2026.08.19"),
-    ("2026.08.19" + "x" * 55, "version inconnue"),
+    ("2026.12.12", "2026.12.12"),
+    ("2026.12.12" + "x" * 55, "version inconnue"),
 ])
 def test_automatic_version_probe_is_bounded_and_non_gating(monkeypatch, tmp_path, token, expected):
     monkeypatch.setattr(d, "_yt_dlp_command", lambda: d.DownloadTool(["fake-yt-dlp"], "system"))

@@ -582,5 +582,36 @@ class ExistingDropRegressionTests(unittest.TestCase):
             self.assertEqual(audio, [])
 
 
+class DownloadedAudioImportTests(unittest.TestCase):
+    def test_downloaded_mp3_is_added_to_audio_track_at_playhead(self) -> None:
+        with TemporaryDirectory() as td:
+            audio_path = _touch(Path(td) / "downloaded.mp3")
+            win = _bare_window()
+            win.timeline = types.SimpleNamespace(playhead=lambda: 12.5)
+            win._assets = {}
+            imported: list[tuple[list[Path], bool]] = []
+            added: list[tuple[Path, float]] = []
+
+            def import_paths(paths, append_to_timeline: bool = True) -> None:
+                imported.append((list(paths), append_to_timeline))
+                win._assets["downloaded-audio"] = types.SimpleNamespace(
+                    id="downloaded-audio", path=audio_path, kind="audio",
+                )
+
+            win._import_paths = import_paths
+            win._append_added_audio = lambda path, initial_offset=-1.0: added.append(
+                (path, initial_offset),
+            )
+            win._insert_clip_at = lambda *_args: self.fail(
+                "audio downloads must not become video clips",
+            )
+
+            MainWindow._on_download_video_finished(win, audio_path)
+
+            self.assertEqual(imported, [([audio_path], False)])
+            self.assertEqual(added, [(audio_path, 12.5)])
+            self.assertTrue(any("Audio téléchargé" in msg for msg in win._status_messages))
+
+
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
