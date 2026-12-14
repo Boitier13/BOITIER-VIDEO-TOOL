@@ -125,6 +125,7 @@ jobs:
 
       - name: Install Qt runtime libraries
         run: |
+          # PySide6.QtMultimedia loads VA-API even for the CLI --help smoke test.
           sudo apt-get update
           sudo apt-get install -y \
             libdbus-1-3 \
