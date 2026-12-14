@@ -172,12 +172,18 @@ jobs:
           $process = Start-Process -FilePath $portable.FullName -ArgumentList @('--help') -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Portable executable startup check failed with exit $($process.ExitCode)" }
 
-      - name: Upload Windows installer and portable preview
+      - name: Upload Windows installer preview
         uses: actions/upload-artifact@v7
         with:
-          name: windows-preview-${{ github.event.pull_request.number }}
-          path: |
-            release/*-Setup.exe
-            release/*-Portable.exe
+          name: windows-setup-preview-${{ github.event.pull_request.number }}
+          path: release/*-Setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Windows portable preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-portable-preview-${{ github.event.pull_request.number }}
+          path: release/*-Portable.exe
           if-no-files-found: error
           retention-days: 7
