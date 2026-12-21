@@ -449,7 +449,8 @@ def prepare_pending_update(
     if backup_path is not None:
         record["backup_path"] = str(Path(backup_path).resolve())
     temporary = directory / "pending-update.json.tmp"
-    temporary.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+    serialized_record = json.JSONEncoder(ensure_ascii=False).encode(record)
+    temporary.write_text(serialized_record, encoding="utf-8")
     os.replace(temporary, pending)
     return health, pending
 
