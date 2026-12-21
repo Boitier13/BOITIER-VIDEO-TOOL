@@ -69,6 +69,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QProgressBar,
+    QProgressDialog,
     QPushButton,
     QScrollBar,
     QSizeGrip,
@@ -87,6 +88,7 @@ from . import __version__
 from . import ffmpeg_utils as ff
 from . import project_io
 from . import theme
+from . import updater
 from .system_open import open_local as _open_local
 from .titlebar import TitleBar, FramelessResizer
 from .clip import (
@@ -1242,6 +1244,14 @@ class MainWindow(QMainWindow):
         # starts so the action can never point at a previous run's file.
         self._last_export_output: Path | None = None
         self._download_dialog: DownloadVideoDialog | None = None
+        self._update_mode = updater.detect_distribution_mode()
+        self._update_check_thread: QThread | None = None
+        self._update_check_worker = None
+        self._update_check_automatic = False
+        self._update_download_thread: QThread | None = None
+        self._update_download_worker = None
+        self._update_progress_dialog: QProgressDialog | None = None
+        self._update_timer: QTimer | None = None
         # List of added-audio clips on the mix track; each has its own player.
         self._added_audios: list[AddedAudio] = []
         self._added_players: dict[str, QMediaPlayer] = {}
@@ -1303,6 +1313,7 @@ class MainWindow(QMainWindow):
         self._check_ffmpeg()
         self._start_encoder_probe()
         self.setAcceptDrops(True)
+        self._init_auto_updates()
 
     # --- frameless window helpers -------------------------------------
 
@@ -2134,6 +2145,19 @@ class MainWindow(QMainWindow):
             "Enregistrer le projet\tCtrl+S", self._on_save_project)
         self.project_save_as_act = self.project_menu.addAction(
             "Enregistrer le projet sous…\tCtrl+Maj+S", self._on_save_project_as)
+        self.project_menu.addSeparator()
+        self.update_action = self.project_menu.addAction(
+            "Rechercher des mises à jour…", self._check_updates_manually,
+        )
+        self.update_action.setEnabled(self._update_mode in ("installed", "portable"))
+        if self._update_mode == "development":
+            self.update_action.setToolTip(
+                "Les mises à jour sont désactivées dans la version de développement."
+            )
+        elif self._update_mode == "unsupported":
+            self.update_action.setToolTip(
+                "La mise à jour automatique est disponible dans les builds Windows installés ou portables."
+            )
         self.project_btn.setMenu(self.project_menu)
 
         self.split_btn = QPushButton("Scinder")
@@ -2453,6 +2477,211 @@ class MainWindow(QMainWindow):
             self.crop_overlay.setGeometry(r)
             self.crop_overlay.raise_()
         return super().eventFilter(obj, event)
+
+    # --- automatic updates --------------------------------------------
+
+    def _init_auto_updates(self) -> None:
+        if self._update_mode == "development":
+            updater.write_update_log("idle", reason="development-mode")
+            return
+        if self._update_mode not in ("installed", "portable"):
+            updater.write_update_log("idle", reason="unsupported-platform")
+            return
+        updater.write_update_log("idle", mode=self._update_mode)
+        self._update_timer = QTimer(self)
+        self._update_timer.setSingleShot(True)
+        self._update_timer.timeout.connect(self._check_updates_automatically)
+        self._update_timer.start(12_000)
+
+    def _schedule_next_update_check(self) -> None:
+        if self._update_timer is not None and self._update_mode in ("installed", "portable"):
+            self._update_timer.start(24 * 60 * 60 * 1000)
+
+    def _check_updates_manually(self) -> None:
+        self._begin_update_check(automatic=False)
+
+    def _check_updates_automatically(self) -> None:
+        self._begin_update_check(automatic=True)
+
+    def _begin_update_check(self, *, automatic: bool) -> None:
+        if self._update_mode not in ("installed", "portable"):
+            updater.write_update_log(
+                "idle", reason=("development-mode" if self._update_mode == "development"
+                                 else "unsupported-platform"),
+            )
+            if not automatic:
+                _show_information(
+                    self, "Mises à jour",
+                    "Les mises à jour sont disponibles dans les versions Windows installées ou portables.",
+                )
+            return
+        if self._update_download_thread is not None:
+            if not automatic:
+                self.status.showMessage("Le téléchargement de la mise à jour est déjà en cours.", 5000)
+            return
+        if self._update_check_thread is not None:
+            if not automatic:
+                self.status.showMessage("La vérification des mises à jour est déjà en cours.", 5000)
+            return
+
+        self._update_check_automatic = automatic
+        self.status.showMessage("Vérification des mises à jour…", 0)
+        thread = QThread()
+        worker = updater.UpdateCheckWorker(__version__, self._update_mode)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.available.connect(self._on_update_available, Qt.QueuedConnection)
+        worker.upToDate.connect(self._on_updates_current, Qt.QueuedConnection)
+        worker.failed.connect(self._on_update_check_failed, Qt.QueuedConnection)
+        worker.finished.connect(thread.quit, Qt.QueuedConnection)
+        thread.finished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+        thread.finished.connect(self._update_check_thread_finished)
+        self._update_check_thread = thread
+        self._update_check_worker = worker
+        thread.start()
+
+    def _on_updates_current(self) -> None:
+        self.status.showMessage(f"BOITIER VIDEO TOOL v{__version__} est à jour.", 8000)
+        if not self._update_check_automatic:
+            _show_information(
+                self, "Aucune mise à jour", "Vous utilisez déjà la dernière version."
+            )
+        self._schedule_next_update_check()
+
+    def _on_update_check_failed(self) -> None:
+        self.status.showMessage("Impossible de vérifier les mises à jour. Réessayez plus tard.", 8000)
+        if not self._update_check_automatic:
+            _show_warning(
+                self, "Vérification impossible",
+                "La connexion aux mises à jour a échoué. Vérifiez votre connexion Internet puis réessayez.",
+            )
+        self._schedule_next_update_check()
+
+    def _on_update_available(self, info: updater.UpdateInfo) -> None:
+        self.status.showMessage(f"La version {info.version} est disponible.", 0)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Information)
+        box.setWindowTitle("Mise à jour disponible")
+        box.setText(
+            f"La version {info.version} de BOITIER VIDEO TOOL est disponible.\n\n"
+            "Voulez-vous la télécharger en arrière-plan ?"
+        )
+        download_button = box.addButton("Télécharger", QMessageBox.AcceptRole)
+        box.addButton("Plus tard", QMessageBox.RejectRole)
+        box.setDefaultButton(download_button)
+        box.exec()
+        if box.clickedButton() is download_button:
+            self._start_update_download(info)
+        else:
+            updater.write_update_log("idle", reason="deferred", version=info.version, mode=info.mode)
+            self.status.showMessage("Mise à jour reportée.", 8000)
+        self._schedule_next_update_check()
+
+    def _update_check_thread_finished(self) -> None:
+        self._update_check_thread = None
+        self._update_check_worker = None
+
+    def _start_update_download(self, info: updater.UpdateInfo) -> None:
+        if self._update_download_thread is not None:
+            return
+        progress = QProgressDialog(
+            f"Téléchargement de la mise à jour {info.version}…", "Annuler", 0, 100, self,
+        )
+        progress.setWindowTitle("Téléchargement de la mise à jour")
+        progress.setWindowModality(Qt.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        progress.setValue(0)
+        progress.show()
+        thread = QThread()
+        worker = updater.UpdateDownloadWorker(info)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.progress.connect(progress.setValue, Qt.QueuedConnection)
+        worker.downloaded.connect(
+            lambda path, release=info: self._on_update_downloaded(release, Path(path)),
+            Qt.QueuedConnection,
+        )
+        worker.failed.connect(self._on_update_download_failed, Qt.QueuedConnection)
+        worker.cancelled.connect(self._on_update_download_cancelled, Qt.QueuedConnection)
+        # The worker's QThread is inside run(); a queued slot would not be
+        # serviced until it returns. cancel() only sets a thread-safe Event,
+        # so invoke it directly from the GUI thread.
+        progress.canceled.connect(worker.cancel, Qt.DirectConnection)
+        worker.finished.connect(thread.quit, Qt.QueuedConnection)
+        thread.finished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+        thread.finished.connect(self._update_download_thread_finished)
+        self._update_progress_dialog = progress
+        self._update_download_thread = thread
+        self._update_download_worker = worker
+        thread.start()
+
+    def _close_update_progress_dialog(self) -> None:
+        if self._update_progress_dialog is not None:
+            self._update_progress_dialog.close()
+            self._update_progress_dialog.deleteLater()
+            self._update_progress_dialog = None
+
+    def _on_update_downloaded(self, info: updater.UpdateInfo, package: Path) -> None:
+        self._close_update_progress_dialog()
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Information)
+        box.setWindowTitle("Mise à jour prête")
+        box.setText(
+            f"La version {info.version} a été téléchargée et vérifiée.\n\n"
+            "L’application va se fermer, lancer l’installateur ou remplacer l’exécutable portable, puis redémarrer. "
+            "L’ancienne version sera conservée jusqu’au démarrage réussi de la nouvelle.\n\n"
+            "Installer et redémarrer maintenant ?"
+        )
+        install_button = box.addButton("Installer et redémarrer", QMessageBox.AcceptRole)
+        box.addButton("Plus tard", QMessageBox.RejectRole)
+        box.setDefaultButton(install_button)
+        box.exec()
+        if box.clickedButton() is install_button:
+            self._apply_update(info, package)
+        else:
+            updater.write_update_log("idle", reason="deferred", version=info.version, mode=info.mode)
+            self.status.showMessage("Mise à jour téléchargée; installation reportée.", 8000)
+
+    def _apply_update(self, info: updater.UpdateInfo, package: Path) -> None:
+        executable = Path(sys.executable).resolve()
+        app_dir = executable.parent
+        elevate = info.mode == "installed" and not updater.can_write_directory(app_dir.parent)
+        try:
+            updater.launch_windows_update_helper(
+                info, package, executable, parent_pid=os.getpid(), elevate=elevate,
+            )
+        except updater.UpdateError:
+            updater.write_update_log(
+                "idle", reason="launch-failed", version=info.version, mode=info.mode,
+            )
+            _show_warning(
+                self, "Mise à jour impossible",
+                "La mise à jour n’a pas pu démarrer. L’application actuelle n’a pas été remplacée.",
+            )
+            return
+        self.status.showMessage("Préparation de la mise à jour… L’application va se fermer.", 0)
+        QTimer.singleShot(500, self.close)
+
+    def _on_update_download_failed(self) -> None:
+        self._close_update_progress_dialog()
+        self.status.showMessage("Le téléchargement de la mise à jour a échoué.", 8000)
+        _show_warning(
+            self, "Téléchargement impossible",
+            "La mise à jour n’a pas été téléchargée ou sa vérification a échoué. "
+            "La version actuelle n’a pas été modifiée.",
+        )
+
+    def _on_update_download_cancelled(self) -> None:
+        self._close_update_progress_dialog()
+        self.status.showMessage("Téléchargement de la mise à jour annulé.", 6000)
+
+    def _update_download_thread_finished(self) -> None:
+        self._update_download_thread = None
+        self._update_download_worker = None
 
     # --- media download ------------------------------------------------
 
@@ -5122,6 +5351,22 @@ class MainWindow(QMainWindow):
         if self._download_dialog is not None:
             self._download_dialog.cancel_and_wait()
             self._download_dialog.close()
+        if self._update_timer is not None:
+            self._update_timer.stop()
+        self._close_update_progress_dialog()
+        for thread, worker in (
+            (self._update_check_thread, self._update_check_worker),
+            (self._update_download_thread, self._update_download_worker),
+        ):
+            if worker is not None:
+                try:
+                    worker.cancel()
+                except Exception:  # noqa: BLE001
+                    pass
+            if thread is not None and thread.isRunning():
+                thread.quit()
+                if not thread.wait(_CLOSE_JOIN_MS):
+                    _survive_media_thread(thread, worker)
         # Every media thread goes through the same rule: joined if it will
         # join, still owned if it will not. Dropping one that is still
         # running - which is what ignoring `wait()`'s result did - lets Qt

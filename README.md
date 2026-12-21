@@ -13,9 +13,10 @@ import package (`cove_video_editor`) and `.coveproj` format are retained for
 compatibility.
 
 One codebase, native builds for Windows and Linux: a Windows installer and
-portable exe, plus a Linux AppImage and `.deb`. A `v*` tag runs the test suite
-and export smoke test, builds all four artifacts, and smoke-checks package
-startup on clean Linux and Windows runners before staging a draft GitHub Release.
+portable exe, plus a Linux AppImage and `.deb`. A validated `vX.Y.Z` tag runs
+the test suite and export smoke test, builds all four artifacts, and smoke-checks
+package startup on clean Linux and Windows runners before publishing a GitHub
+Release with checksums and the Windows updater's `latest.json` manifest.
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-orange?style=flat-square&logo=python)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-informational?style=flat-square)
@@ -26,6 +27,19 @@ startup on clean Linux and Windows runners before staging a draft GitHub Release
 > and is intentionally not shown until a BOITIER-branded capture is available.
 
 ---
+
+## What's new in v2.6.0
+
+- **Automatic Windows updates:** installed and portable builds check published
+  releases after startup and once per day, download in the background only
+  after consent, and install only after a second confirmation. The previous
+  copy remains available until the updated app completes its startup health
+  check; a failed launch triggers rollback. Development and non-Windows builds
+  do not run the updater.
+- **Verified release manifest:** every published release includes `latest.json`
+  with exact Windows asset names, sizes, and SHA-256 hashes. The release workflow
+  validates monotonic semantic versions and publishes only after the Linux and
+  Windows tests and clean-runner smoke checks pass.
 
 ## What's new in v2.5.1
 
@@ -275,8 +289,8 @@ and more legible on top.
 ## Install a prebuilt release
 
 Validated BOITIER artifacts are attached to the
-[BOITIER Releases page](https://github.com/Boitier13/BOITIER-VIDEO-TOOL/releases).
-Tag builds remain drafts until they are reviewed and published:
+[BOITIER Releases page](https://github.com/Boitier13/BOITIER-VIDEO-TOOL/releases)
+after all CI and clean-runner checks pass:
 
 | OS      | Artifact                                      | Notes                                        |
 | ------- | --------------------------------------------- | -------------------------------------------- |
@@ -290,6 +304,23 @@ installs needed.
 
 > **Windows SmartScreen** may warn on first launch because the exe isn't
 > signed. Click **More info → Run anyway**.
+
+### Mises à jour automatiques (Windows)
+
+Les versions Windows installées et portables vérifient les releases stables
+environ 12 secondes après le démarrage, puis une fois par jour. Une mise à jour
+n’est téléchargée qu’après confirmation; l’installation et le redémarrage
+demandent une seconde confirmation. L’installateur Inno Setup reste interactif
+et aucune installation silencieuse n’est lancée. La nouvelle version doit
+démarrer avec succès avant
+que l’ancienne copie soit supprimée; sinon, elle est restaurée. Les builds de
+développement et les versions non Windows n’effectuent pas de mise à jour.
+
+Le journal de mise à jour ne contient ni URL ni secret. Comme les fichiers
+temporaires, il reste dans le profil de l’utilisateur, séparé des fichiers du
+programme. Chaque release
+publiée inclut `latest.json`, avec la version, la taille et le SHA-256 des
+exécutables Windows; la CI refuse de publier si ce manifeste manque.
 
 ---
 
@@ -388,13 +419,13 @@ Both Linux scripts download ffmpeg automatically.
 ### Linux - AppImage + .deb
 
 ```bash
-VERSION=2.5.1 bash scripts/build-release.sh
+VERSION=2.6.0 bash scripts/build-release.sh
 # Output in release/:
-#   BOITIER-VIDEO-TOOL-2.5.1-x86_64.AppImage
-#   boitier-video-tool_2.5.1_amd64.deb
+#   BOITIER-VIDEO-TOOL-2.6.0-x86_64.AppImage
+#   boitier-video-tool_2.6.0_amd64.deb
 ```
 
-`SKIP_DEB=1 VERSION=2.5.1 bash scripts/build-release.sh` builds just the
+`SKIP_DEB=1 VERSION=2.6.0 bash scripts/build-release.sh` builds just the
 AppImage.
 
 ### Windows - Setup.exe + Portable.exe (native)
@@ -403,10 +434,10 @@ Requires [Inno Setup 6](https://jrsoftware.org/isdl.php) (pre-installed on
 GitHub Actions' `windows-latest`).
 
 ```powershell
-.\build.ps1 -Version 2.5.1
+.\build.ps1 -Version 2.6.0
 # Output in release\:
-#   boitier-video-tool-2.5.1-Setup.exe
-#   boitier-video-tool-2.5.1-Portable.exe
+#   boitier-video-tool-2.6.0-Setup.exe
+#   boitier-video-tool-2.6.0-Portable.exe
 ```
 
 ### Windows - Setup.exe + Portable.exe (from Linux, via Wine)
@@ -417,19 +448,21 @@ provisions Python 3.12 for Windows, PySide6, Pillow, PyInstaller, and Inno
 Setup 6; subsequent runs reuse those tools.
 
 ```bash
-VERSION=2.5.1 bash scripts/build-windows-wine.sh
+VERSION=2.6.0 bash scripts/build-windows-wine.sh
 # Output in release/:
-#   boitier-video-tool-2.5.1-Setup.exe
-#   boitier-video-tool-2.5.1-Portable.exe
+#   boitier-video-tool-2.6.0-Setup.exe
+#   boitier-video-tool-2.6.0-Portable.exe
 ```
 
 ### Automated release via GitHub Actions
 
-Push a tag matching `v*` (for example, `v2.5.1`) to run
-`.github/workflows/release.yml`. It reuses the unit and export smoke tests,
-builds both platforms, then smoke-installs/starts the AppImage, `.deb`, Setup,
-and Portable packages on fresh runners. Only after those checks pass does it
-create a draft GitHub Release; publishing that draft is a deliberate review step.
+Push a tag matching `vX.Y.Z` (for example, `v2.6.0`) to run
+`.github/workflows/release.yml`. The tag must match `pyproject.toml` and
+`cove_video_editor.__version__`, and be greater than the latest published
+release. CI reuses the unit/export smoke tests, builds both platforms, then
+smoke-installs/starts the AppImage, `.deb`, Setup and Portable packages on fresh
+runners. Only after every check passes does it publish a GitHub Release with
+SHA-256 sidecars and a generated `latest.json` manifest for the Windows updater.
 
 ### Tests and clean-runner checks
 
@@ -439,7 +472,7 @@ clean Windows runner. The Python 3.12 Ubuntu job also runs
 `scripts/smoke-export-formats.py`, which exercises the supported export formats
 against generated media and validates the results with `ffprobe`. Release builds
 reuse this workflow before packaging; a separate pair of fresh runners smoke-test
-the resulting Linux and Windows installers before a draft can be created.
+the resulting Linux and Windows installers before the release is published.
 
 For a local run, install FFmpeg and the Qt runtime libraries listed in the
 workflow, then from the repository root:

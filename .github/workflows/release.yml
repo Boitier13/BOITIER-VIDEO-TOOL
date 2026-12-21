@@ -4,15 +4,13 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version (no leading v)'
-        required: false
-        default: '0.0.0-dev'
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
 
 jobs:
   resolve-version:
@@ -20,15 +18,64 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
     steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
       - id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            v="${GITHUB_REF_NAME#v}"
-          else
-            v="${{ github.event.inputs.version }}"
-            [ -z "$v" ] && v="0.0.0-dev"
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Release tags must use vX.Y.Z without leading zeroes: $tag" >&2
+            exit 1
           fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
+          version="${tag#v}"
+          python - "$version" <<'PY'
+          import ast
+          import pathlib
+          import sys
+          import tomllib
+
+          tagged = sys.argv[1]
+          project = tomllib.loads(pathlib.Path("pyproject.toml").read_text())
+          module = ast.parse(pathlib.Path("src/cove_video_editor/__init__.py").read_text())
+          source = next(
+              ast.literal_eval(node.value)
+              for node in module.body
+              if isinstance(node, ast.Assign)
+              and any(isinstance(target, ast.Name) and target.id == "__version__" for target in node.targets)
+          )
+          if project["project"]["version"] != tagged or source != tagged:
+              raise SystemExit(
+                  f"Release tag {tagged} must match pyproject.toml and __version__ "
+                  f"({project['project']['version']} / {source})"
+              )
+          PY
+          latest_tag="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // ""')"
+          python - "$version" "$latest_tag" <<'PY'
+          import re
+          import sys
+
+          current, previous_tag = sys.argv[1:]
+          version_re = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
+          current_parts = tuple(map(int, version_re.fullmatch(current).groups()))
+          if previous_tag:
+              match = re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", previous_tag)
+              if not match:
+                  raise SystemExit(f"Latest published release tag is not semantic: {previous_tag}")
+              previous_parts = tuple(map(int, match.groups()))
+              if current_parts <= previous_parts:
+                  raise SystemExit(
+                      f"Release version {current} must be greater than latest published {previous_tag}"
+                  )
+          PY
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   test-suite:
     name: Unit and export smoke tests
@@ -200,9 +247,11 @@ jobs:
 
   validate-windows:
     name: Install and smoke-test Windows packages on a clean runner
-    needs: build-windows
+    needs: [resolve-version, build-windows]
     runs-on: windows-latest
     timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.resolve-version.outputs.version }}
     steps:
       - name: Download Setup installer
         uses: actions/download-artifact@v8
@@ -241,38 +290,103 @@ jobs:
             if ($process.ExitCode -ne 0) {
               throw "Packaged executable failed its --help startup check (exit $($process.ExitCode)): $ExecutablePath"
             }
-            Write-Output "Packaged executable startup OK: $ExecutablePath"
+            $versionDir = Join-Path $env:LOCALAPPDATA 'BOITIER\BOITIER VIDEO TOOL\updates'
+            New-Item -ItemType Directory -Path $versionDir -Force | Out-Null
+            $versionFile = Join-Path $versionDir 'startup-health.ok.version'
+            Remove-Item -LiteralPath $versionFile -Force -ErrorAction SilentlyContinue
+            $env:BOITIER_VERSION_FILE = $versionFile
+            try {
+              $versionProcess = Start-Process -FilePath $ExecutablePath -ArgumentList @('--version') -Wait -PassThru
+            } finally {
+              Remove-Item Env:BOITIER_VERSION_FILE -ErrorAction SilentlyContinue
+            }
+            if ($versionProcess.ExitCode -ne 0) {
+              throw "Packaged executable version check failed (exit $($versionProcess.ExitCode)): $ExecutablePath"
+            }
+            $reportedVersion = (Get-Content -LiteralPath $versionFile -Raw).Trim()
+            Remove-Item -LiteralPath $versionFile -Force
+            if ($reportedVersion -ne $env:VERSION) {
+              throw "Packaged executable reported version '$reportedVersion', expected '$env:VERSION'"
+            }
+            Write-Output "Packaged executable startup and version $reportedVersion OK: $ExecutablePath"
           }
 
           Test-ExecutableStartup -ExecutablePath $installedExe
           Test-ExecutableStartup -ExecutablePath $portable.FullName
 
   publish:
-    needs: [validate-linux, validate-windows]
+    needs: [resolve-version, validate-linux, validate-windows]
     runs-on: ubuntu-latest
     if: github.ref_type == 'tag'
+    env:
+      VERSION: ${{ needs.resolve-version.outputs.version }}
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v8
         with:
           path: artifacts
 
-      - name: Collect assets and generate SHA256 sidecars
+      - name: Collect assets, generate checksums and required updater manifest
         run: |
+          set -euo pipefail
           mkdir -p release
           find artifacts -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.exe' \) -exec cp {} release/ \;
           cd release
-          for f in *.exe *.AppImage *.deb; do
-            [ -e "$f" ] && sha256sum "$f" > "$f.sha256"
+          shopt -s nullglob
+          assets=( *.exe *.AppImage *.deb )
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo 'No release assets were collected' >&2
+            exit 1
+          fi
+          for f in "${assets[@]}"; do
+            sha256sum "$f" > "$f.sha256"
           done
+          python - "$VERSION" <<'PY'
+          import hashlib
+          import json
+          import pathlib
+          import sys
+
+          version = sys.argv[1]
+          root = pathlib.Path('.')
+          manifest_assets = {}
+          for key, suffix in (
+              ('windows-installed', 'Setup.exe'),
+              ('windows-portable', 'Portable.exe'),
+          ):
+              matches = sorted(root.glob(f'boitier-video-tool-{version}-{suffix}'))
+              if len(matches) != 1:
+                  raise SystemExit(f'Expected exactly one {key} executable, found {len(matches)}')
+              path = matches[0]
+              digest = hashlib.sha256()
+              with path.open('rb') as stream:
+                  for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                      digest.update(chunk)
+              manifest_assets[key] = {
+                  'name': path.name,
+                  'size_bytes': path.stat().st_size,
+                  'sha256': digest.hexdigest(),
+              }
+          manifest = {
+              'schema': 1,
+              'version': version,
+              'tag': f'v{version}',
+              'assets': manifest_assets,
+          }
+          pathlib.Path('latest.json').write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + '\n',
+              encoding='utf-8',
+          )
+          print(pathlib.Path('latest.json').read_text(encoding='utf-8'))
+          PY
           cat *.sha256
+          test -s latest.json
 
       - name: Attach to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: release/*
           fail_on_unmatched_files: true
-          # Land as a draft so the release notes can be written and the
-          # assets checked before anything is announced. Publishing is a
-          # deliberate click, not a side effect of pushing a tag.
-          draft: true
+          draft: false
+          prerelease: false
+          make_latest: true

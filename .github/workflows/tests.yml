@@ -162,7 +162,7 @@ jobs:
 
       - name: Build Setup and portable executables
         shell: pwsh
-        run: .\build.ps1 -Version 2.5.1
+        run: .\build.ps1 -Version 2.6.0
 
       - name: Smoke-test portable executable
         shell: pwsh
@@ -171,6 +171,18 @@ jobs:
           if ($null -eq $portable) { throw 'Portable executable was not produced' }
           $process = Start-Process -FilePath $portable.FullName -ArgumentList @('--help') -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Portable executable startup check failed with exit $($process.ExitCode)" }
+
+          $versionDir = Join-Path $env:LOCALAPPDATA 'BOITIER\BOITIER VIDEO TOOL\updates'
+          New-Item -ItemType Directory -Path $versionDir -Force | Out-Null
+          $versionFile = Join-Path $versionDir 'startup-health.ok.version'
+          Remove-Item -LiteralPath $versionFile -Force -ErrorAction SilentlyContinue
+          $env:BOITIER_VERSION_FILE = $versionFile
+          $versionCheck = Start-Process -FilePath $portable.FullName -ArgumentList @('--version') -Wait -PassThru
+          Remove-Item Env:BOITIER_VERSION_FILE -ErrorAction SilentlyContinue
+          if ($versionCheck.ExitCode -ne 0) { throw "Portable version check failed with exit $($versionCheck.ExitCode)" }
+          if ((Get-Content -LiteralPath $versionFile -Raw).Trim() -ne '2.6.0') {
+            throw 'Portable executable did not report the expected application version'
+          }
 
       - name: Upload Windows installer preview
         uses: actions/upload-artifact@v7
