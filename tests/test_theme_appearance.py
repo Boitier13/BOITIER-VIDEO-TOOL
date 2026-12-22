@@ -38,6 +38,7 @@ def test_light_and_dark_palettes_restyle_the_application(qt_app):
     try:
         assert theme.apply_theme(qt_app, theme.LIGHT_THEME) == theme.LIGHT_THEME
         assert qt_app.palette().color(QPalette.Window).name() == "#f7f9fa"
+        assert qt_app.font().family() == theme.resolve_fonts()[0]
         light_qss = qt_app.styleSheet()
         assert "#f7f9fa" in light_qss
         assert "#18282e" in light_qss
@@ -71,11 +72,11 @@ def test_nunito_ui_keeps_monospace_and_user_subtitle_font(qt_app):
     from cove_video_editor.clip import SubtitleTrack
 
     original_mode = theme.current_theme_mode()
+    dialog = None
+    theme.set_theme_mode(theme.LIGHT_THEME)
     try:
-        theme.apply_theme(qt_app, theme.LIGHT_THEME)
         sans, mono = theme.resolve_fonts()
         assert sans.casefold().startswith("nunito")
-        assert qt_app.font().family() == sans
         qss = theme.build_qss()
         assert f'font-family: "{sans}";' in qss
         for selector in ("QLineEdit#Timecode", "QTextEdit#ExportLog", "QStatusBar"):
@@ -99,12 +100,15 @@ def test_nunito_ui_keeps_monospace_and_user_subtitle_font(qt_app):
         assert previews[-1]["font_family"] == chosen_font
         assert subtitle.font_family == chosen_font
 
-        theme.apply_theme(qt_app, theme.DARK_THEME)
+        theme.set_theme_mode(theme.DARK_THEME)
         assert dialog.font_family.currentText() == chosen_font
         assert subtitle.font_family == chosen_font
-        dialog.deleteLater()
     finally:
-        theme.apply_theme(qt_app, original_mode)
+        if dialog is not None:
+            dialog.close()
+            dialog.deleteLater()
+            qt_app.processEvents()
+        theme.set_theme_mode(original_mode)
 
 
 def test_all_distribution_builds_and_python_package_include_nunito():
