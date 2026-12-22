@@ -78,4 +78,5 @@ def test_all_distribution_builds_and_python_package_include_nunito():
     )
     for relative_path in build_files:
         source = (ROOT / relative_path).read_text(encoding="utf-8")
-        assert "assets\\fonts" in source or "assets/fonts" in source, relative_path
+        normalized_source = source.replace("\\\\", "/").replace("\\", "/")
+        assert "assets/fonts" in normalized_source, relative_path
