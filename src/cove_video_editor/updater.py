@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
+from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
@@ -57,6 +58,10 @@ class UpdateError(RuntimeError):
 
 class UpdateCancelled(UpdateError):
     """A user-cancelled update download."""
+
+
+class NoPublishedRelease(UpdateError):
+    """GitHub has no published release for the updater to check yet."""
 
 
 @dataclass(frozen=True)
@@ -146,7 +151,8 @@ def write_update_log(
         fields.append(f"percent={max(0, min(100, int(percent)))}")
     allowed_reasons = {
         "up-to-date", "deferred", "development-mode", "unsupported-platform",
-        "check-failed", "download-failed", "download-cancelled", "launch-failed",
+        "check-failed", "no-published-release", "download-failed",
+        "download-cancelled", "launch-failed",
         "startup-version-mismatch", "user-cancelled",
     }
     if reason in allowed_reasons:
@@ -206,10 +212,18 @@ def _read_response(
                 raise UpdateError("unexpected download host")
             status = getattr(response, "status", 200)
             if status is not None and int(status) >= 400:
+                if url == LATEST_RELEASE_API and int(status) == 404:
+                    raise NoPublishedRelease("no published release")
                 raise UpdateError("HTTP response failed")
             payload = response.read(max_bytes + 1)
             if cancelled is not None and cancelled.is_set():
                 raise UpdateCancelled("update check cancelled")
+    except NoPublishedRelease:
+        raise
+    except HTTPError as exc:
+        if url == LATEST_RELEASE_API and exc.code == 404:
+            raise NoPublishedRelease("no published release") from exc
+        raise UpdateError("HTTP response failed") from exc
     except UpdateError:
         raise
     except Exception as exc:
@@ -802,6 +816,8 @@ def _start_daemon_operation(events: queue.Queue, operation: Callable[[], object]
     def run() -> None:
         try:
             events.put(("result", operation()))
+        except NoPublishedRelease:
+            events.put(("no-release", None))
         except UpdateCancelled:
             events.put(("cancelled", None))
         except Exception:
@@ -817,6 +833,7 @@ def _start_daemon_operation(events: queue.Queue, operation: Callable[[], object]
 class UpdateCheckWorker(QObject):
     available = Signal(object)
     upToDate = Signal()
+    noPublishedRelease = Signal()
     failed = Signal()
     finished = Signal()
 
@@ -852,6 +869,11 @@ class UpdateCheckWorker(QObject):
                     continue
                 if cancelled.is_set() or outcome == "cancelled":
                     write_update_log("idle", reason="user-cancelled", mode=mode, data_dir=data_dir)
+                elif outcome == "no-release":
+                    write_update_log(
+                        "idle", reason="no-published-release", mode=mode, data_dir=data_dir,
+                    )
+                    self.noPublishedRelease.emit()
                 elif outcome == "error":
                     write_update_log("idle", reason="check-failed", mode=mode, data_dir=data_dir)
                     self.failed.emit()

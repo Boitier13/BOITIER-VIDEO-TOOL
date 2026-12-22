@@ -5,6 +5,7 @@ import io
 import json
 import threading
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pytest
 
@@ -170,6 +171,27 @@ def test_manifest_is_required_and_bound_to_release_tag():
     responses[manifest_url] = json.dumps(manifest).encode()
     with pytest.raises(updater.UpdateError, match="does not match tag"):
         updater.find_latest_update(__version__, "installed", opener=_opener_for(responses))
+
+
+def test_missing_latest_release_is_distinct_from_a_network_failure():
+    def not_found(request, timeout=None):
+        raise HTTPError(request.full_url, 404, "Not Found", None, None)
+
+    with pytest.raises(updater.NoPublishedRelease):
+        updater.find_latest_update(__version__, "portable", opener=not_found)
+
+
+def test_check_worker_logs_no_release_without_reporting_network_failure(tmp_path, monkeypatch):
+    def no_release(*_args, **_kwargs):
+        raise updater.NoPublishedRelease("no published release")
+
+    monkeypatch.setattr(updater, "find_latest_update", no_release)
+    worker = updater.UpdateCheckWorker(__version__, "portable", data_dir=tmp_path)
+    worker.run()
+
+    text = (tmp_path / "updates.log").read_text(encoding="utf-8")
+    assert "reason=no-published-release" in text
+    assert "reason=check-failed" not in text
 
 
 def test_draft_or_prerelease_is_never_selected():

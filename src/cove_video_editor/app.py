@@ -2532,6 +2532,7 @@ class MainWindow(QMainWindow):
         thread.started.connect(worker.run)
         worker.available.connect(self._on_update_available, Qt.QueuedConnection)
         worker.upToDate.connect(self._on_updates_current, Qt.QueuedConnection)
+        worker.noPublishedRelease.connect(self._on_no_published_release, Qt.QueuedConnection)
         worker.failed.connect(self._on_update_check_failed, Qt.QueuedConnection)
         worker.finished.connect(thread.quit, Qt.QueuedConnection)
         thread.finished.connect(worker.deleteLater)
@@ -2546,6 +2547,17 @@ class MainWindow(QMainWindow):
         if not self._update_check_automatic:
             _show_information(
                 self, "Aucune mise à jour", "Vous utilisez déjà la dernière version."
+            )
+        self._schedule_next_update_check()
+
+    def _on_no_published_release(self) -> None:
+        self.status.showMessage("Aucune version publiée n’est disponible pour le moment.", 8000)
+        if not self._update_check_automatic:
+            _show_information(
+                self,
+                "Aucune mise à jour publiée",
+                "Aucune release stable n’est publiée pour le moment. "
+                "Cette version de prévisualisation ne peut pas encore télécharger de mise à jour.",
             )
         self._schedule_next_update_check()
 
