@@ -120,6 +120,7 @@ class TitleBar(QWidget):
     minimizeRequested = Signal()
     maxRestoreRequested = Signal()
     closeRequested = Signal()
+    settingsRequested = Signal()
 
     def __init__(self, window: QMainWindow, *, title: str, version: str) -> None:
         super().__init__()
@@ -133,6 +134,17 @@ class TitleBar(QWidget):
 
         self.badge = _BrandBadge()
         lay.addWidget(self.badge, 0, Qt.AlignVCenter)
+
+        self.settings_btn = QToolButton(self)
+        self.settings_btn.setObjectName("SettingsBtn")
+        self.settings_btn.setText("⚙")
+        self.settings_btn.setFixedSize(32, 28)
+        self.settings_btn.setToolTip("Paramètres")
+        self.settings_btn.setAccessibleName("Ouvrir les paramètres")
+        self.settings_btn.setCursor(Qt.PointingHandCursor)
+        self.settings_btn.setAutoRaise(True)
+        self.settings_btn.clicked.connect(lambda: self.settingsRequested.emit())
+        lay.addWidget(self.settings_btn, 0, Qt.AlignVCenter)
 
         lay.addStretch(1)
 

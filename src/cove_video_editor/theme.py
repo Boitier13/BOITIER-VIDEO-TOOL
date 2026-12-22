@@ -118,6 +118,135 @@ QMainWindow, QDialog {{
     border: 1px solid {BORDER};
     border-radius: 10px;
 }}
+
+/* ── Settings page ────────────────────────────────────────────────── */
+QWidget#SettingsPage, QWidget#SettingsMain {{
+    background: {BG_2};
+}}
+QFrame#SettingsSidebar {{
+    background: {BG};
+    border-right: 1px solid {BORDER};
+}}
+QLabel#SettingsSidebarTitle, QLabel#SettingsEyebrow {{
+    background: transparent;
+    color: {TEXT_3};
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}}
+QLabel#SettingsSidebarHint, QLabel#SettingsSidebarVersion {{
+    background: transparent;
+    color: {TEXT_3};
+    font-size: 11px;
+}}
+QLabel#SettingsPageTitle {{
+    background: transparent;
+    color: {TEXT};
+    font-size: 25px;
+    font-weight: 600;
+}}
+QLabel#SettingsPageDescription {{
+    background: transparent;
+    color: {TEXT_2};
+    font-size: 13px;
+}}
+QToolButton#SettingsNavButton {{
+    background: transparent;
+    color: {TEXT_2};
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 8px 10px;
+    text-align: left;
+}}
+QToolButton#SettingsNavButton:hover {{
+    background: {PANEL_HI};
+    color: {TEXT};
+}}
+QToolButton#SettingsNavButton:checked {{
+    background: #1b2b31;
+    color: {ACCENT};
+    border-color: #29454c;
+    font-weight: 600;
+}}
+QToolButton#SettingsNavButton:checked:hover {{
+    background: #20343a;
+}}
+QPushButton#SettingsBackButton {{
+    background: transparent;
+    color: {TEXT_2};
+    border: 1px solid {BORDER};
+    padding: 8px 10px;
+    text-align: left;
+}}
+QPushButton#SettingsBackButton:hover {{
+    background: {PANEL_HI};
+    color: {TEXT};
+}}
+QFrame#SettingsCard {{
+    background: {PANEL};
+    border: 1px solid {BORDER};
+    border-radius: 12px;
+}}
+QLabel#SettingsCardTitle {{
+    background: transparent;
+    color: {TEXT};
+    font-size: 15px;
+    font-weight: 600;
+}}
+QLabel#SettingsCardDescription, QLabel#SettingsRowDescription {{
+    background: transparent;
+    color: {TEXT_2};
+    font-size: 12px;
+}}
+QLabel#SettingsRowTitle {{
+    background: transparent;
+    color: {TEXT};
+    font-size: 13px;
+    font-weight: 500;
+}}
+QFrame#SettingsCardDivider {{
+    color: {BORDER};
+    border: none;
+    border-top: 1px solid {BORDER};
+    max-height: 1px;
+}}
+QLabel#SettingsValue {{
+    background: {PANEL_2};
+    color: {TEXT_2};
+    border: 1px solid {BORDER};
+    border-radius: 7px;
+    padding: 5px 9px;
+}}
+QLabel#SettingsNote {{
+    background: {BG_2};
+    color: {TEXT_3};
+    border: 1px solid {BORDER};
+    border-radius: 7px;
+    padding: 9px 11px;
+    font-size: 11px;
+}}
+QScrollArea#SettingsScrollArea, QWidget#SettingsScrollContent,
+QWidget#SettingsPreferenceRow, QStackedWidget#SettingsSectionStack {{
+    background: transparent;
+    border: none;
+}}
+QPushButton#SettingsActionButton {{
+    background: {PANEL_2};
+    color: {TEXT};
+    border: 1px solid {BORDER_HI};
+    border-radius: 7px;
+    padding: 8px 14px;
+    font-weight: 600;
+}}
+QPushButton#SettingsActionButton:hover {{
+    background: {PANEL_HI};
+    border-color: {ACCENT_2};
+}}
+QPushButton#SettingsActionButton:disabled {{
+    background: {BG};
+    color: {TEXT_3};
+    border-color: {BORDER};
+}}
 QFrame#PreviewStage {{
     background: #000;
     border: none;
@@ -238,6 +367,20 @@ QToolButton:checked {{
 }}
 QToolButton:disabled {{
     color: {TEXT_3};
+}}
+
+QToolButton#SettingsBtn {{
+    background: transparent;
+    color: {TEXT_2};
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 0;
+    font-size: 17px;
+}}
+QToolButton#SettingsBtn:hover {{
+    background: {PANEL_HI};
+    color: {ACCENT};
+    border-color: {BORDER};
 }}
 
 QToolButton#CtrlBtn {{

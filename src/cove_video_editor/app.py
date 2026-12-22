@@ -77,6 +77,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QSplitter,
+    QStackedWidget,
     QStatusBar,
     QTextEdit,
     QToolButton,
@@ -91,6 +92,7 @@ from . import theme
 from . import updater
 from .system_open import open_local as _open_local
 from .titlebar import TitleBar, FramelessResizer
+from .settings_page import SettingsPage
 from .clip import (
     DEFAULT_IMAGE_DURATION,
     IMAGE_ASSET_DURATION_CAP,
@@ -1971,12 +1973,20 @@ class MainWindow(QMainWindow):
         self.titlebar.minimizeRequested.connect(self.showMinimized)
         self.titlebar.maxRestoreRequested.connect(self._toggle_maximize)
         self.titlebar.closeRequested.connect(self.close)
+        self.titlebar.settingsRequested.connect(self._show_settings_page)
         root_vert.addWidget(self.titlebar, 0)
 
-        # --- main content container
+        # The editor stays alive in the stack while settings are open, so the
+        # current project and all transient editing state remain untouched.
+        self.content_stack = QStackedWidget(central)
+        self.content_stack.setObjectName("MainContentStack")
+        root_vert.addWidget(self.content_stack, 1)
+
+        # --- main editor page
         body = QWidget()
         body.setObjectName("CoveBody")
-        root_vert.addWidget(body, 1)
+        self.editor_page = body
+        self.content_stack.addWidget(body)
         root = QVBoxLayout(body)
         root.setContentsMargins(12, 10, 12, 10)
         root.setSpacing(10)
@@ -2432,6 +2442,22 @@ class MainWindow(QMainWindow):
             "Déposez des vidéos, fichiers audio, images ou sous-titres dans "
             "le panneau Médias.", 10000,
         )
+
+        self.settings_page = SettingsPage(
+            version=__version__, update_mode=self._update_mode, parent=self.content_stack,
+        )
+        self.settings_page.backRequested.connect(self._show_editor_page)
+        self.settings_page.updateCheckRequested.connect(self._check_updates_manually)
+        self.content_stack.addWidget(self.settings_page)
+        self.content_stack.setCurrentWidget(self.editor_page)
+
+    def _show_settings_page(self) -> None:
+        self.content_stack.setCurrentWidget(self.settings_page)
+        self.status.showMessage("Paramètres de BOITIER VIDEO TOOL.", 5000)
+
+    def _show_editor_page(self) -> None:
+        self.content_stack.setCurrentWidget(self.editor_page)
+        self.status.showMessage("Retour à l’éditeur.", 5000)
 
     # --- drag & drop into the whole window ---------------------------
 
