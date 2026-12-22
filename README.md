@@ -132,10 +132,11 @@ and more legible on top.
   minimize / maximize / close on the right.
   Edge-drag resize handled via `QWindow.startSystemResize` so X11, Wayland,
   and Windows all behave correctly.
-- **Dark teal palette** - `#0b1013` background, `#5eead4` accent, Inter for
-  UI, JetBrains Mono for timecodes and numeric labels. Centralized in
-  `theme.py` (palette + QSS) so anything you bolt onto the app gets the
-  right treatment for free.
+- **Light/dark appearance settings** - the light palette is the first-run
+  default, and the previous dark-teal palette remains available as Sombre.
+  The choice is saved and applied to the editor, including its custom-painted
+  timeline and title bar. Nunito is bundled for the interface; JetBrains Mono
+  remains the typeface for timecodes and numeric labels.
 - **Tabbed file bin** - Video / Audio / Images / Subs live side-by-side
   with live count badges. No hidden tabs; everything fits at any sane
   window width.
@@ -550,7 +551,7 @@ derived from elapsed time vs. completion percentage with an EMA smoother.
 - [FFmpeg](https://ffmpeg.org/) - every video frame, audio sample, and filter.
 - [libass](https://github.com/libass/libass) (inside ffmpeg) - subtitle burn-in.
 - [Inno Setup](https://jrsoftware.org/isinfo.php) - the `Setup.exe` installer.
-- [Inter](https://rsms.me/inter/) + [JetBrains Mono](https://www.jetbrains.com/lp/mono/) - design fonts.
+- [Nunito](https://github.com/googlefonts/nunito) ([SIL Open Font License](src/cove_video_editor/assets/fonts/OFL.txt)) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/) - bundled/interface typefaces.
 
 ---
 

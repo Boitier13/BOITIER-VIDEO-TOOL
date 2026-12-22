@@ -22,4 +22,4 @@ boitier-video-tool = "cove_video_editor.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-cove_video_editor = ["assets/*.png", "assets/*.ico"]
+cove_video_editor = ["assets/*.png", "assets/*.ico", "assets/fonts/*.ttf", "assets/fonts/*.txt"]

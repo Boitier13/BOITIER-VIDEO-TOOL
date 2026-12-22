@@ -40,6 +40,8 @@ from .clip import MediaAsset
 
 
 ASSET_MIME = "application/x-cove-asset-id"
+PLACEHOLDER_KIND_ROLE = int(Qt.UserRole) + 1
+PLACEHOLDER_ACTIVE_ROLE = int(Qt.UserRole) + 2
 
 # How far the pointer may travel between press and release and still count
 # as a click on empty space (rather than the start of a drag). Small enough
@@ -60,6 +62,7 @@ class AssetList(QListWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.setObjectName("ClipAssetList")
         self.setViewMode(QListWidget.IconMode)
         self.setFlow(QListWidget.LeftToRight)
         self.setResizeMode(QListWidget.Adjust)
@@ -76,18 +79,8 @@ class AssetList(QListWidget):
         self.setDragEnabled(True)
         self.setAcceptDrops(True)
         self.viewport().setAcceptDrops(True)
-        # `color` on :selected is load-bearing — without it the global
-        # QSS `selection-color: ACCENT_INK` kicks in and the filename goes
-        # near-black on the dark selection bg.
-        self.setStyleSheet(
-            f"QListWidget {{ background:{theme.PANEL}; border:none;"
-            f" color:{theme.TEXT}; padding:6px; }}"
-            f"QListWidget::item {{ padding:4px; border-radius:6px; color:{theme.TEXT}; }}"
-            f"QListWidget::item:hover {{ background:#0f171b; color:{theme.TEXT}; }}"
-            f"QListWidget::item:selected {{"
-            f" background:#0f2a2e; border: 1px solid {theme.ACCENT};"
-            f" color:{theme.TEXT}; }}"
-        )
+        # Theme styling is centralized in the application stylesheet so a
+        # live light/dark switch updates this custom list as well.
         self._drop_highlight = False
         self._press_on_empty = False
         self._press_pos = QPoint()
@@ -208,7 +201,8 @@ class AssetList(QListWidget):
         p.setRenderHint(QPainter.Antialiasing, True)
 
         if self._drop_highlight:
-            overlay = QColor(94, 234, 212, 28)
+            overlay = QColor(theme.ACCENT)
+            overlay.setAlpha(28)
             p.fillRect(vp.rect(), overlay)
 
         if self.count() == 0:
@@ -278,25 +272,11 @@ class ClipBin(QWidget):
         root.setSpacing(0)
 
         self.tabs = QTabWidget()
+        self.tabs.setObjectName("ClipBinTabs")
         self.tabs.setDocumentMode(True)
         self.tabs.setUsesScrollButtons(False)
+        self.tabs.tabBar().setObjectName("ClipBinTabBar")
         self.tabs.tabBar().setExpanding(False)
-        self.tabs.setStyleSheet(
-            "QTabWidget::pane {"
-            f" border:none; background:{theme.PANEL};"
-            " border-top: 1px solid " + theme.BORDER + ";"
-            "}"
-            "QTabBar { qproperty-drawBase:0; background: #0f161a;"
-            " border-top-left-radius: 12px; border-top-right-radius: 12px; }"
-            "QTabBar::tab {"
-            f" background: transparent; color: {theme.TEXT_3};"
-            " padding: 6px 8px; margin: 4px 2px; border-radius: 6px;"
-            " font-size: 12px; font-weight: 500; min-width: 0;"
-            "}"
-            "QTabBar::tab:hover { color: " + theme.TEXT_2 + "; }"
-            "QTabBar::tab:selected {"
-            f" background: #1c272d; color: {theme.TEXT}; }}"
-        )
         self.video_list = AssetList()
         self.audio_list = AssetList()
         self.image_list = AssetList()
@@ -347,7 +327,7 @@ class ClipBin(QWidget):
             "SRT/VTT : aperçu, synchronisation et style BOITIER. "
             "ASS/SSA : style d’origine conservé à l’export."
         )
-        hint.setStyleSheet(f"color:{theme.TEXT_3}; font-size:11px;")
+        hint.setObjectName("ClipBinSubsHint")
         hint.setWordWrap(True)
         strip.addWidget(hint, stretch=1)
         self.sync_btn = QPushButton("Synchroniser…")
@@ -398,11 +378,28 @@ class ClipBin(QWidget):
                 120, 68, Qt.KeepAspectRatio, Qt.SmoothTransformation,
             )
             item.setIcon(QIcon(pm))
+            item.setData(PLACEHOLDER_KIND_ROLE, None)
         else:
             item.setIcon(QIcon(_make_placeholder_pixmap(asset.kind)))
+            item.setData(PLACEHOLDER_KIND_ROLE, asset.kind)
         lst.addItem(item)
         self.tabs.setCurrentWidget(lst)
         self._refresh_tab_labels()
+
+    def refresh_theme(self) -> None:
+        """Rebuild theme-colored placeholder art and repaint the custom lists."""
+        for lst in (self.video_list, self.audio_list, self.image_list, self.subs_list):
+            for index in range(lst.count()):
+                item = lst.item(index)
+                if item is None:
+                    continue
+                kind = item.data(PLACEHOLDER_KIND_ROLE)
+                if not kind:
+                    continue
+                active = bool(item.data(PLACEHOLDER_ACTIVE_ROLE))
+                item.setIcon(QIcon(_make_placeholder_pixmap(str(kind), active=active)))
+            lst.viewport().update()
+        self.tabs.tabBar().update()
 
     def remove_asset(self, asset_id: str) -> None:
         for lst in (self.video_list, self.audio_list, self.image_list):
@@ -422,6 +419,7 @@ class ClipBin(QWidget):
                         120, 68, Qt.KeepAspectRatio, Qt.SmoothTransformation,
                     )
                     it.setIcon(QIcon(pm))
+                    it.setData(PLACEHOLDER_KIND_ROLE, None)
                     return
 
     # --- Subs tab API ---------------------------------------------------
@@ -429,6 +427,8 @@ class ClipBin(QWidget):
     def add_sub(self, sub_id: str, name: str, tooltip: str, active: bool) -> None:
         item = QListWidgetItem(name)
         item.setData(Qt.UserRole, sub_id)
+        item.setData(PLACEHOLDER_KIND_ROLE, "sub")
+        item.setData(PLACEHOLDER_ACTIVE_ROLE, bool(active))
         item.setToolTip(tooltip)
         item.setIcon(QIcon(_make_placeholder_pixmap("sub", active=active)))
         self.subs_list.addItem(item)
@@ -458,6 +458,8 @@ class ClipBin(QWidget):
             # older version of the app that prepended a marker.
             raw = it.text().removeprefix("● ").removeprefix("○ ")
             it.setText(raw)
+            it.setData(PLACEHOLDER_KIND_ROLE, "sub")
+            it.setData(PLACEHOLDER_ACTIVE_ROLE, is_active)
             it.setIcon(QIcon(_make_placeholder_pixmap("sub", active=is_active)))
 
     def _on_activated(self, item: QListWidgetItem) -> None:
@@ -489,7 +491,7 @@ def _make_placeholder_pixmap(kind: str, *, active: bool = False) -> QPixmap:
     """Tile-sized pixmap shown before a real thumbnail is available, so the
     clip bin tiles never look like bare text."""
     pm = QPixmap(120, 68)
-    pm.fill(QColor("#05090b"))
+    pm.fill(QColor(theme.PLACEHOLDER_BG))
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing, True)
     border = QPen(theme.C_BORDER, 1)
@@ -526,7 +528,7 @@ def _make_placeholder_pixmap(kind: str, *, active: bool = False) -> QPixmap:
     elif kind == "image":
         # Mountain-and-sun silhouette.
         p.drawRect(40, 22, 40, 26)
-        p.setBrush(QColor("#1d2026"))
+        p.setBrush(QColor(theme.PLACEHOLDER_IMAGE_DETAIL))
         p.drawEllipse(68, 26, 7, 7)
         p.setBrush(icon_color)
         mountains = QPolygonF([

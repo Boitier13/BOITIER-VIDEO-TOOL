@@ -140,6 +140,7 @@ $commonArgs = @(
     '--icon', 'boitier_icon.ico',
     '--paths', 'src',
     '--add-data', ("src\cove_video_editor\assets\boitier_icon.png" + [IO.Path]::PathSeparator + "cove_video_editor\assets"),
+    '--add-data', ("src\cove_video_editor\assets\fonts" + [IO.Path]::PathSeparator + "cove_video_editor\assets\fonts"),
     '--hidden-import', 'PySide6.QtMultimedia',
     '--hidden-import', 'PySide6.QtMultimediaWidgets',
     '--exclude-module', 'PySide6.QtWebEngineCore',
@@ -179,6 +180,7 @@ $portableName = "$App-portable"
     --icon boitier_icon.ico `
     --paths src `
     --add-data ("src\cove_video_editor\assets\boitier_icon.png" + [IO.Path]::PathSeparator + "cove_video_editor\assets") `
+    --add-data ("src\cove_video_editor\assets\fonts" + [IO.Path]::PathSeparator + "cove_video_editor\assets\fonts") `
     --hidden-import PySide6.QtMultimedia `
     --hidden-import PySide6.QtMultimediaWidgets `
     --exclude-module PySide6.QtWebEngineCore `

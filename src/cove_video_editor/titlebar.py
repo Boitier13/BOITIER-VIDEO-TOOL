@@ -52,7 +52,7 @@ class _BrandBadge(QLabel):
         p.setRenderHint(QPainter.SmoothPixmapTransform, True)
         # Rounded square background
         p.setPen(QPen(QColor(theme.BORDER_HI), 1))
-        p.setBrush(QColor("#0b1114"))
+        p.setBrush(QColor(theme.PANEL_2))
         r = self.rect().adjusted(0, 0, -1, -1)
         p.drawRoundedRect(r, 7, 7)
         if self._src is not None:
@@ -178,7 +178,7 @@ class TitleBar(QWidget):
     def paintEvent(self, _event) -> None:  # noqa: ANN001
         p = QPainter(self)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#0f161a"))
+        p.setBrush(QColor(theme.BG))
         p.drawRect(self.rect())
         p.setPen(QPen(QColor(theme.BORDER), 1))
         p.drawLine(0, self.height() - 1, self.width(), self.height() - 1)

@@ -139,6 +139,7 @@ echo "==> Running PyInstaller"
     --name "$APP_NAME" \
     --paths src \
     --add-data "src/cove_video_editor/assets/boitier_icon.png:cove_video_editor/assets" \
+    --add-data "src/cove_video_editor/assets/fonts:cove_video_editor/assets/fonts" \
     --hidden-import PySide6.QtMultimedia \
     --hidden-import PySide6.QtMultimediaWidgets \
     --exclude-module PySide6.QtWebEngineCore \

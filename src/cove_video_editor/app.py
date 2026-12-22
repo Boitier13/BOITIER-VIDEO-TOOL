@@ -2099,10 +2099,6 @@ class MainWindow(QMainWindow):
         # bordered box to match the design's "pill" treatment.
         transport_cluster = QFrame()
         transport_cluster.setObjectName("TransportCluster")
-        transport_cluster.setStyleSheet(
-            "QFrame#TransportCluster { background:#0a1013;"
-            f" border:1px solid {theme.BORDER}; border-radius:8px; }}"
-        )
         cluster_lay = QHBoxLayout(transport_cluster)
         cluster_lay.setContentsMargins(3, 3, 3, 3)
         cluster_lay.setSpacing(2)
@@ -2137,9 +2133,9 @@ class MainWindow(QMainWindow):
 
         # Thin divider
         divider = QFrame()
+        divider.setObjectName("ThemeDivider")
         divider.setFixedWidth(1)
         divider.setFixedHeight(22)
-        divider.setStyleSheet(f"background:{theme.BORDER};")
         transport.addWidget(divider)
 
         # Project actions. The window is frameless and has no menu bar, so
@@ -2448,8 +2444,26 @@ class MainWindow(QMainWindow):
         )
         self.settings_page.backRequested.connect(self._show_editor_page)
         self.settings_page.updateCheckRequested.connect(self._check_updates_manually)
+        self.settings_page.appearanceChanged.connect(self._on_appearance_theme_changed)
         self.content_stack.addWidget(self.settings_page)
         self.content_stack.setCurrentWidget(self.editor_page)
+
+    def _on_appearance_theme_changed(self, mode: str) -> None:
+        """Save and apply the user's appearance choice without rebuilding the edit session."""
+        selected = theme.normalize_theme_mode(mode)
+        if selected == theme.current_theme_mode():
+            return
+        theme.save_theme_preference(selected)
+        application = QApplication.instance()
+        if application is not None:
+            theme.apply_theme(application, selected)
+        clip_bin = getattr(self, "clip_bin", None)
+        if clip_bin is not None:
+            clip_bin.refresh_theme()
+        if getattr(self, "_chrome_applied", False):
+            self._apply_windows_chrome()
+        label = "clair" if selected == theme.LIGHT_THEME else "sombre"
+        self.status.showMessage(f"Thème {label} appliqué et mémorisé.", 5000)
 
     def _show_settings_page(self) -> None:
         self.content_stack.setCurrentWidget(self.settings_page)
@@ -5554,7 +5568,7 @@ class ClipPropertiesDialog(QDialog):
         lay = QVBoxLayout(self)
         header = QLabel(
             f"<b>{clip.path.name}</b><br>"
-            f"<span style='color:#9aa0ad'>{clip.asset.width}×{clip.asset.height}"
+            f"<span style='color:{theme.TEXT_2}'>{clip.asset.width}×{clip.asset.height}"
             f"  •  source {_fmt(clip.asset.duration)}</span>"
         )
         header.setTextFormat(Qt.RichText)
@@ -5700,7 +5714,7 @@ class SubtitleStyleDialog(QDialog):
             "Le style est prévisualisé en direct. Parcourez la chronologie jusqu’à "
             "une réplique pour voir le résultat."
         )
-        hint.setStyleSheet("color:#9aa0ad; font-size:11px;")
+        hint.setObjectName("SubtitleDialogHint")
         hint.setWordWrap(True)
         lay.addWidget(hint)
 
@@ -5754,7 +5768,7 @@ class SubtitleStyleDialog(QDialog):
         btn.setText(color_hex)
         btn.setStyleSheet(
             f"QPushButton {{ background:{color_hex}; color:{_contrast_text(color_hex)};"
-            f" border:1px solid #39404d; border-radius:4px; padding:4px 10px; }}"
+            f" border:1px solid {theme.BORDER}; border-radius:4px; padding:4px 10px; }}"
         )
 
     def accept(self) -> None:
@@ -5785,7 +5799,7 @@ class SubtitleSyncDialog(QDialog):
             "se déplace en direct. « Valider » conserve le décalage; « Annuler » l’annule."
         )
         blurb.setWordWrap(True)
-        blurb.setStyleSheet("color:#cfd0d4;")
+        blurb.setObjectName("SubtitleDialogBlurb")
         lay.addWidget(blurb)
 
         form = QFormLayout()
@@ -5811,7 +5825,7 @@ class SubtitleSyncDialog(QDialog):
             "Appuyez sur Espace dans la fenêtre principale pour lancer ou "
             "mettre en pause la lecture sans fermer cette boîte de dialogue."
         )
-        hint.setStyleSheet("color:#9aa0ad; font-size:11px;")
+        hint.setObjectName("SubtitleDialogHint")
         lay.addWidget(hint)
 
         row = QHBoxLayout()

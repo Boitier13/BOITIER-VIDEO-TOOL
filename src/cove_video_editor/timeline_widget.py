@@ -507,9 +507,13 @@ class TimelineWidget(QWidget):
             sx = self._time_to_x(self._sel_start)
             ex = self._time_to_x(self._sel_end)
             band = QRect(sx, rr.top(), max(1, ex - sx), last_r.bottom() - rr.top())
-            # Teal selection tint, matches the accent scheme.
-            p.fillRect(band, QColor(94, 234, 212, 40))
-            pen = QPen(QColor(94, 234, 212, 210))
+            # Theme-colored selection tint, kept translucent over clip art.
+            selection_fill = QColor(theme.ACCENT)
+            selection_fill.setAlpha(40)
+            p.fillRect(band, selection_fill)
+            selection_edge = QColor(theme.ACCENT)
+            selection_edge.setAlpha(210)
+            pen = QPen(selection_edge)
             pen.setWidth(2)
             p.setPen(pen)
             p.drawLine(sx, rr.top(), sx, last_r.bottom())
@@ -518,8 +522,9 @@ class TimelineWidget(QWidget):
         # playhead on top
         ph_x = self._time_to_x(self._playhead)
         if rr.left() - 4 <= ph_x <= rr.right() + 4:
-            # Soft teal glow behind the playhead for the design's look.
-            glow = QColor(94, 234, 212, 70)
+            # Soft theme-accent glow behind the playhead.
+            glow = QColor(theme.ACCENT)
+            glow.setAlpha(70)
             p.setPen(QPen(glow, 3))
             p.drawLine(ph_x, rr.top(), ph_x, last_r.bottom())
             p.setPen(QPen(theme.C_ACCENT, 1))
@@ -639,7 +644,8 @@ class TimelineWidget(QWidget):
         if is_selected:
             left = QRect(r.left(), r.top(), HANDLE_W, r.height()).intersected(self._video_rect())
             right = QRect(r.right() - HANDLE_W, r.top(), HANDLE_W, r.height()).intersected(self._video_rect())
-            handle_fill = QColor(94, 234, 212, 170)
+            handle_fill = QColor(theme.ACCENT)
+            handle_fill.setAlpha(170)
             p.fillRect(left, handle_fill)
             p.fillRect(right, handle_fill)
 
@@ -658,7 +664,9 @@ class TimelineWidget(QWidget):
     def _paint_chain_icon(self, p: QPainter, rect: QRect, linked: bool) -> None:
         # Rounded chip background
         p.setPen(QPen(theme.C_BORDER_HI, 1))
-        p.setBrush(QColor(10, 16, 19, 230))
+        chip_background = QColor(theme.BG)
+        chip_background.setAlpha(230)
+        p.setBrush(chip_background)
         p.drawRoundedRect(rect.adjusted(0, 0, -1, -1), 5, 5)
 
         color = theme.C_ACCENT if linked else theme.C_DANGER
@@ -719,7 +727,7 @@ class TimelineWidget(QWidget):
                 continue
 
             if not c.asset.has_audio or c.audio_removed:
-                p.fillRect(r_vis, QColor("#0a1013"))
+                p.fillRect(r_vis, theme.C_RULER_BG)
                 p.setPen(theme.C_TEXT_3)
                 label = (
                     "(audio retiré — cliquez sur le maillon pour le restaurer)"

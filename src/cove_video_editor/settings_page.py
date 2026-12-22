@@ -8,6 +8,7 @@ from __future__ import annotations
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -29,6 +30,7 @@ class SettingsPage(QWidget):
 
     backRequested = Signal()
     updateCheckRequested = Signal()
+    appearanceChanged = Signal(str)
 
     _SECTIONS = (
         ("appearance", "Apparence", QStyle.SP_DesktopIcon),
@@ -240,25 +242,77 @@ class SettingsPage(QWidget):
     def _appearance_card(self, parent: QWidget) -> QFrame:
         card, layout = self._card(
             "Apparence",
-            "Aperçu des préférences visuelles actuelles. Les choix de thème et de police seront ajoutés ici.",
+            "Choisissez le thème de l’éditeur. Le changement est appliqué immédiatement.",
             parent,
         )
-        layout.addWidget(self._preference_row(
-            "Thème", "Apparence actuellement utilisée par l’éditeur.", "Sombre", card,
+        self.theme_selector = QComboBox(card)
+        self.theme_selector.setObjectName("AppearanceThemeSelector")
+        self.theme_selector.setAccessibleName("Thème de l’interface")
+        self.theme_selector.addItem("Clair", theme.LIGHT_THEME)
+        self.theme_selector.addItem("Sombre", theme.DARK_THEME)
+        current_index = self.theme_selector.findData(theme.current_theme_mode())
+        self.theme_selector.setCurrentIndex(max(0, current_index))
+        self.theme_selector.setMinimumWidth(150)
+        self.theme_selector.currentIndexChanged.connect(self._on_theme_selected)
+        layout.addWidget(self._preference_control_row(
+            "Thème", "Clair ou sombre, appliqué à l’ensemble de l’interface.",
+            self.theme_selector, card,
         ))
+        font_family = theme.resolve_fonts()[0]
         layout.addWidget(self._preference_row(
-            "Police de l’interface", "Famille actuellement résolue sur cet ordinateur.",
-            theme.resolve_fonts()[0], card,
+            "Police de l’interface", "Police réellement chargée par l’application.",
+            font_family, card,
         ))
+        if font_family.casefold().startswith("nunito"):
+            font_note = (
+                "Nunito est intégrée à l’application et ne dépend pas d’une "
+                "installation système."
+            )
+        else:
+            font_note = (
+                f"Nunito n’a pas pu être chargée; cette session utilise "
+                f"{font_family} à la place."
+            )
         note = QLabel(
-            "La sélection des thèmes Clair et Sombre ainsi que de la police sera "
-            "disponible dans cette section.",
+            "Le thème est mémorisé sur cet ordinateur. " + font_note,
             card,
         )
         note.setObjectName("SettingsNote")
         note.setWordWrap(True)
         layout.addWidget(note)
         return card
+
+    @staticmethod
+    def _preference_control_row(
+        title: str,
+        description: str,
+        control: QWidget,
+        parent: QWidget,
+    ) -> QWidget:
+        row = QWidget(parent)
+        row.setObjectName("SettingsPreferenceRow")
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(0, 2, 0, 2)
+        row_layout.setSpacing(16)
+
+        copy = QVBoxLayout()
+        copy.setContentsMargins(0, 0, 0, 0)
+        copy.setSpacing(3)
+        title_label = QLabel(title, row)
+        title_label.setObjectName("SettingsRowTitle")
+        copy.addWidget(title_label)
+        description_label = QLabel(description, row)
+        description_label.setObjectName("SettingsRowDescription")
+        description_label.setWordWrap(True)
+        copy.addWidget(description_label)
+        row_layout.addLayout(copy, 1)
+        row_layout.addWidget(control, 0, Qt.AlignVCenter)
+        return row
+
+    def _on_theme_selected(self, index: int) -> None:
+        mode = self.theme_selector.itemData(index)
+        if mode in (theme.LIGHT_THEME, theme.DARK_THEME):
+            self.appearanceChanged.emit(str(mode))
 
     def _updates_card(self, parent: QWidget) -> QFrame:
         card, layout = self._card(
