@@ -66,6 +66,47 @@ def test_nunito_font_is_bundled_licensed_and_loaded_by_qt(qt_app):
     assert theme.resolve_fonts()[0].casefold().startswith("nunito")
 
 
+def test_nunito_ui_keeps_monospace_and_user_subtitle_font(qt_app):
+    from cove_video_editor.app import SubtitleStyleDialog, available_subtitle_fonts
+    from cove_video_editor.clip import SubtitleTrack
+
+    original_mode = theme.current_theme_mode()
+    try:
+        theme.apply_theme(qt_app, theme.LIGHT_THEME)
+        sans, mono = theme.resolve_fonts()
+        assert sans.casefold().startswith("nunito")
+        assert qt_app.font().family() == sans
+        qss = theme.build_qss()
+        assert f'font-family: "{sans}";' in qss
+        for selector in ("QLineEdit#Timecode", "QTextEdit#ExportLog", "QStatusBar"):
+            start = qss.index(f"{selector} {{")
+            rule = qss[start:qss.index("}", start)]
+            assert f'font-family: "{mono}";' in rule
+
+        chosen_font = next(
+            (family for family in available_subtitle_fonts()
+             if family.casefold() != sans.casefold()),
+            None,
+        )
+        if chosen_font is None:
+            pytest.skip("No non-Nunito subtitle font is installed in this environment")
+        subtitle = SubtitleTrack(path=Path("user-caption.srt"), font_family=chosen_font)
+        dialog = SubtitleStyleDialog(subtitle)
+        previews: list[dict] = []
+        dialog.stylePreview.connect(previews.append)
+        dialog.font_size.setValue(dialog.font_size.value() + 1)
+        assert dialog.font_family.currentText() == chosen_font
+        assert previews[-1]["font_family"] == chosen_font
+        assert subtitle.font_family == chosen_font
+
+        theme.apply_theme(qt_app, theme.DARK_THEME)
+        assert dialog.font_family.currentText() == chosen_font
+        assert subtitle.font_family == chosen_font
+        dialog.deleteLater()
+    finally:
+        theme.apply_theme(qt_app, original_mode)
+
+
 def test_all_distribution_builds_and_python_package_include_nunito():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "assets/fonts/*.ttf" in pyproject
