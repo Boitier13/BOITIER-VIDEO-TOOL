@@ -133,6 +133,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           PYTEST_LAST_TEST_FILE: /tmp/boitier-pytest-repro-last-test
         run: |
+          if ! command -v gdb >/dev/null; then sudo apt-get install -y gdb; fi
           rm -f /tmp/boitier-pytest-repro-last-test
           python - <<'PY'
           import os
@@ -174,6 +175,32 @@ jobs:
               stage = stage_marker.read_text(encoding="utf-8") if stage_marker.exists() else "test body not reached"
               tail = " | ".join(line.encode("unicode_escape").decode("ascii") for line in lines[-12:])
               print(f"::notice title=Qt crash pair::{label}: {status}; last test {last_test}; stage {stage}; {tail or 'no captured output'}")
+              if label == "deferred then destroyed" and status == "exit -11":
+                  gdb_command = [
+                      "gdb", "--batch", "--quiet",
+                      "-ex", "set pagination off",
+                      "-ex", "handle SIGSEGV stop print nopass",
+                      "-ex", "handle SIGABRT stop print nopass",
+                      "-ex", "run",
+                      "-ex", "thread apply all bt 12",
+                      "--args", *command,
+                  ]
+                  try:
+                      debug = subprocess.run(
+                          gdb_command, env=env, text=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, timeout=120,
+                      )
+                      debug_lines = (debug.stdout or "").splitlines()
+                      frames = [
+                          line.strip() for line in debug_lines
+                          if line.lstrip().startswith("#")
+                          or "Program received signal" in line
+                          or line.startswith("Thread ")
+                      ]
+                      detail = " | ".join(line.encode("unicode_escape").decode("ascii") for line in frames[-30:])
+                      print(f"::notice title=Qt native backtrace::gdb exit {debug.returncode}; {detail or 'no native frames captured'}")
+                  except subprocess.TimeoutExpired:
+                      print("::notice title=Qt native backtrace::gdb timed out")
           PY
 
       - name: Smoke-test every supported export format
