@@ -973,6 +973,7 @@ class VideoView(QGraphicsView):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setFrameShape(QFrame.NoFrame)
         self.setObjectName("PreviewVideoView")
+        self.setBackgroundBrush(QBrush(QColor(theme.PREVIEW_BG)))
         self.setAlignment(Qt.AlignCenter)
 
         self.video_item = QGraphicsVideoItem()
@@ -1006,10 +1007,6 @@ class VideoView(QGraphicsView):
         # learns what a Clip is, so paint can never resolve the wrong one.
         self._crop_rect: tuple[float, float, float, float] | None = None
         self._crop_label: str = ""
-
-    def drawBackground(self, painter: QPainter, rect: QRectF) -> None:  # noqa: N802
-        """Use the current theme's soft preview matte behind the media."""
-        painter.fillRect(rect, QColor(theme.PREVIEW_BG))
 
     def video_output(self) -> QGraphicsVideoItem:
         return self.video_item
@@ -2584,6 +2581,9 @@ class MainWindow(QMainWindow):
         clip_bin = getattr(self, "clip_bin", None)
         if clip_bin is not None:
             clip_bin.refresh_theme()
+        video_view = getattr(self, "video_view", None)
+        if video_view is not None:
+            video_view.setBackgroundBrush(QBrush(QColor(theme.PREVIEW_BG)))
         if getattr(self, "_chrome_applied", False):
             self._apply_windows_chrome()
         label = "clair" if selected == theme.LIGHT_THEME else "sombre"
