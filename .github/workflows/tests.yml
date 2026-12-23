@@ -206,6 +206,34 @@ jobs:
                   "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
                   destroyed,
               ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:plus"}),
+              ("deferred with only rewind icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:rewind"}),
+              ("deferred with only play icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:play"}),
+              ("deferred with only end icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:end"}),
+              ("deferred with only volume icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:volume"}),
+              ("deferred with only fullscreen icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:fullscreen"}),
+              ("deferred with only minus icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:minus"}),
+              ("deferred with only plus icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:plus"}),
           )
           marker = Path("/tmp/boitier-pytest-repro-last-test")
           stage_marker = Path("/tmp/boitier-startup-timer-stage")
@@ -222,28 +250,11 @@ jobs:
                       command, env=env, text=True, stdout=subprocess.PIPE,
                       stderr=subprocess.STDOUT, timeout=120,
                   )
-                  lines = (result.stdout or "").splitlines()
                   status = f"exit {result.returncode}"
-              except subprocess.TimeoutExpired as exc:
-                  raw = exc.stdout or b""
-                  lines = raw.decode("utf-8", errors="replace").splitlines() if isinstance(raw, bytes) else raw.splitlines()
+              except subprocess.TimeoutExpired:
                   status = "timed out after 120 seconds"
-              last_test = marker.read_text(encoding="utf-8") if marker.exists() else "no test started"
               stage = stage_marker.read_text(encoding="utf-8") if stage_marker.exists() else "test body not reached"
-              tail = " | ".join(line.encode("unicode_escape").decode("ascii") for line in lines[-12:])
-              errors = [
-                  line.strip() for line in lines
-                  if any(token in line.lower() for token in (
-                      "traceback", "exception", "error calling python",
-                      "qpainter", "paintengine", "paintevent",
-                  ))
-              ]
-              error_detail = " | ".join(line.encode("unicode_escape").decode("ascii") for line in errors[-20:])
-              detail = error_detail or (tail if status != "exit 0" else "")
-              summaries.append(
-                  f"{label}: {status}; last test {last_test}; stage {stage}"
-                  + (f"; {detail}" if detail else "")
-              )
+              summaries.append(f"{label}: {status}; stage {stage}")
           print("::notice title=Qt crash matrix::" + " || ".join(summaries))
           PY
 

@@ -666,13 +666,18 @@ class WindowTests(unittest.TestCase):
                 "titlebar": (w.titlebar,),
                 "icons": icon_widgets,
             }
-            if paint_suppression.startswith("icon:"):
+            if paint_suppression.startswith(("icon:", "only-icon:")):
+                only_icon = paint_suppression.startswith("only-icon:")
                 icon_kind = paint_suppression.split(":", 1)[1]
-                targets = tuple(
+                matching_icons = tuple(
                     widget for widget in icon_widgets
                     if widget._which == icon_kind
                 )
-                self.assertEqual(len(targets), 1, f"expected one {icon_kind} icon renderer")
+                self.assertEqual(len(matching_icons), 1, f"expected one {icon_kind} icon renderer")
+                targets = (
+                    tuple(widget for widget in icon_widgets if widget is not matching_icons[0])
+                    if only_icon else matching_icons
+                )
             else:
                 targets = paint_targets.get(paint_suppression, ())
                 if paint_suppression == "icons":
