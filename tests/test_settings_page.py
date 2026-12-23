@@ -124,8 +124,8 @@ def test_main_window_theme_switch_applies_to_existing_widgets_and_saves(qt_app, 
         selector = window.settings_page.theme_selector
         selector.setCurrentIndex(selector.findData(theme.DARK_THEME))
         assert theme.current_theme_mode() == theme.DARK_THEME
-        assert theme.BG_2 == "#0e1518"
-        assert "#0e1518" in qt_app.styleSheet()
+        assert theme.BG_2 == "#242e38"
+        assert "#242e38" in qt_app.styleSheet()
         assert saved == [theme.DARK_THEME]
 
         selector.setCurrentIndex(selector.findData(theme.LIGHT_THEME))

@@ -421,6 +421,9 @@ class AddedAudioPreviewGainTests(unittest.TestCase):
         self.assertAlmostEqual(self.outs[self.a.id].volume(), 0.25)
 
     def test_preview_master_volume_scales_every_output(self) -> None:
+        # A fixture clip is not automatically the active preview. Select it so
+        # the main output is eligible for the scaled clip gain in this test.
+        self.win._preview_clip_id = self.win._clips[0].id
         self.win._on_preview_volume_changed(40)
 
         self.assertAlmostEqual(self.win.audio.volume(), 0.4)
