@@ -28,7 +28,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import shiboken6
 from PySide6.QtCore import QCoreApplication, QEvent, QTimer, QUrl, Qt
 from PySide6.QtGui import QTextDocument, Qt as GuiQt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 from cove_video_editor import __main__ as entry, __version__, project_io
 from cove_video_editor import app as app_mod
 from cove_video_editor.app import MainWindow
@@ -660,6 +660,10 @@ class WindowTests(unittest.TestCase):
                 "clip-bin": (w.clip_bin,),
                 "preview": (w.video_container,),
                 "titlebar": (w.titlebar,),
+                "icons": tuple(
+                    child for child in w.findChildren(QWidget)
+                    if type(child).__name__ == "_IconRenderer"
+                ),
             }
             for widget in paint_targets.get(paint_suppression, ()):
                 widget.setUpdatesEnabled(False)

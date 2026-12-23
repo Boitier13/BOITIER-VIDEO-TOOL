@@ -174,6 +174,10 @@ jobs:
                   "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
                   destroyed,
               ), {"PYTEST_SKIP_STARTUP_PAINT": "titlebar"}),
+              ("deferred with custom icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icons"}),
           )
           marker = Path("/tmp/boitier-pytest-repro-last-test")
           stage_marker = Path("/tmp/boitier-startup-timer-stage")
