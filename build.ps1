@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Build BOITIER VIDEO TOOL into a Windows Setup installer and a single-file
+    Build Boitier Video Tool into a Windows Setup installer and a single-file
     portable executable. Both artifacts bundle ffmpeg, ffprobe, and yt-dlp.
 
 .DESCRIPTION
@@ -13,12 +13,12 @@
 
 .EXAMPLE
     .\build.ps1
-    .\build.ps1 -Version 2.6.0
+    .\build.ps1 -Version 2.6.1
 #>
 
 [CmdletBinding()]
 param(
-    [string]$Version = "2.6.0"
+    [string]$Version = "2.6.1"
 )
 
 $ErrorActionPreference = 'Stop'

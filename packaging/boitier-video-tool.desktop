@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=BOITIER VIDEO TOOL
+Name=Boitier Video Tool
 GenericName=Video Editor
 Comment=Trim, cut, merge, crop, caption, and export video clips
 Exec=boitier-video-tool

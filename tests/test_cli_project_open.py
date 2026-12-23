@@ -35,7 +35,7 @@ from cove_video_editor.app import MainWindow
 from cove_video_editor.clip import AddedAudio, Clip, MediaAsset, SubtitleTrack
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_TITLE = f"BOITIER VIDEO TOOL v{__version__}"
+DEFAULT_TITLE = f"Boitier Video Tool v{__version__}"
 WORKERS = ("_start_encoder_probe", "_kick_off_thumbs", "_kick_off_waveform",
            "_kick_off_added_waveform")
 
@@ -349,7 +349,7 @@ def test_typo_error_guides_project_option_before_window(tmp_path, capsys):
         window.assert_not_called()
     stderr = capsys.readouterr().err
     assert f"arguments non pris en charge : --projet {path}" in stderr
-    assert "BOITIER VIDEO TOOL utilise --project CHEMIN" in stderr
+    assert "Boitier Video Tool utilise --project CHEMIN" in stderr
     assert "-platform" in stderr and "-style" in stderr
 
 
@@ -478,7 +478,7 @@ def test_real_entry_errors_exit_two_without_gui(tmp_path, tokens, word, pre_gui)
     assert "GUI_CREATED" not in result.stderr
     if tokens[0] == "--projet":
         assert "arguments non pris en charge : --projet valid.coveproj" in result.stderr
-        assert "BOITIER VIDEO TOOL utilise --project CHEMIN" in result.stderr
+        assert "Boitier Video Tool utilise --project CHEMIN" in result.stderr
         assert "-platform" in result.stderr and "-style" in result.stderr
 
 
@@ -510,7 +510,7 @@ def test_real_startup_project_and_qt_options(tmp_path, qt_tokens):
     assert set(after[2]) - set(before[2]) == {"process-settings"}
     assert state["calls"] == [[str(path), True, True]]
     assert state["path"] == str(path)
-    assert state["title"] == state["label"] == f"{path.name} — BOITIER VIDEO TOOL"
+    assert state["title"] == state["label"] == f"{path.name} — Boitier Video Tool"
     assert state["tooltip"] == str(path)
     assert [state[k] for k in ("assets", "clips", "audio", "subtitles")] == [1, 1, 1, 1]
     assert state["crop"] == [0.1, 0.2, 0.5, 0.6]
@@ -529,13 +529,13 @@ def test_real_startup_relative_equal_and_long_paths(tmp_path, name):
     state = dump(run_cli(tmp_path, ["--project=" + str(path.relative_to(tmp_path))], positive=True))
     assert state["path"] == str(path)
     assert state["calls"] == [[str(path), True, True]]
-    assert state["title"] == state["label"] == f"{name} — BOITIER VIDEO TOOL"
+    assert state["title"] == state["label"] == f"{name} — Boitier Video Tool"
     assert state["tooltip"] == str(path)
 
 
 def test_real_no_argument_startup(tmp_path):
     state = dump(run_cli(tmp_path, [], positive=True))
-    assert state["title"] == DEFAULT_TITLE and state["label"] == "BOITIER VIDEO TOOL"
+    assert state["title"] == DEFAULT_TITLE and state["label"] == "Boitier Video Tool"
     assert state["path"] is None and state["tooltip"] == ""
     assert state["calls"] == [] and state["warnings"] == []
     assert [state[k] for k in ("assets", "clips", "audio", "subtitles")] == [0, 0, 0, 0]
@@ -580,7 +580,7 @@ def test_real_startup_failure_modal_once_empty_unchanged(tmp_path, failure):
     assert state["calls"] == [[str(path), True, True]]
     assert len(state["warnings"]) == 1 and state["warnings"][0]
     assert state["path"] is None and state["title"] == DEFAULT_TITLE
-    assert state["label"] == "BOITIER VIDEO TOOL" and state["tooltip"] == ""
+    assert state["label"] == "Boitier Video Tool" and state["tooltip"] == ""
     assert [state[k] for k in ("assets", "clips", "audio", "subtitles")] == [0, 0, 0, 0]
     assert state["crop"] is None and state["visible"]
 
@@ -639,8 +639,8 @@ class WindowTests(unittest.TestCase):
 
     def assert_title(self, w, path):
         self.assertEqual(w._current_project_path, path)
-        self.assertEqual(w.windowTitle(), f"{path.name} — BOITIER VIDEO TOOL" if path else DEFAULT_TITLE)
-        self.assertEqual(w.titlebar.title_lbl.text(), f"{path.name} — BOITIER VIDEO TOOL" if path else "BOITIER VIDEO TOOL")
+        self.assertEqual(w.windowTitle(), f"{path.name} — Boitier Video Tool" if path else DEFAULT_TITLE)
+        self.assertEqual(w.titlebar.title_lbl.text(), f"{path.name} — Boitier Video Tool" if path else "Boitier Video Tool")
         self.assertEqual(w.titlebar.title_lbl.toolTip(), str(path) if path else "")
 
     def test_default_title(self):
@@ -756,7 +756,7 @@ class WindowTests(unittest.TestCase):
                                           return_value=(str(other), "")):
                             w._on_save_project_as()
                         path = other
-                    title = f"{path.name} — BOITIER VIDEO TOOL"
+                    title = f"{path.name} — Boitier Video Tool"
                     self.assertEqual(w._current_project_path, path)
                     self.assertEqual(w.windowTitle(), title)
                     self.assertEqual(w.titlebar.title_lbl.text(), title)

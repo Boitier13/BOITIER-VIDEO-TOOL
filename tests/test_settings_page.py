@@ -82,7 +82,7 @@ def test_settings_actions_emit_and_update_availability_matches_distribution(qt_a
 
 def test_titlebar_settings_button_emits_request(qt_app):
     window = QMainWindow()
-    titlebar = TitleBar(window, title="BOITIER VIDEO TOOL", version="2.6.0")
+    titlebar = TitleBar(window, title="Boitier Video Tool", version="2.6.0")
     requests: list[bool] = []
     titlebar.settingsRequested.connect(lambda: requests.append(True))
 
@@ -163,7 +163,7 @@ def test_main_window_settings_navigation_keeps_the_editor_page_mounted():
 
     MainWindow._show_settings_page(host)
     assert host.content_stack.current is settings
-    assert host.status.message == "Paramètres de BOITIER VIDEO TOOL."
+    assert host.status.message == "Paramètres de Boitier Video Tool."
 
     MainWindow._show_editor_page(host)
     assert host.content_stack.current is editor

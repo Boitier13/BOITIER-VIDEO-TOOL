@@ -39,11 +39,13 @@ else:
 os.environ.setdefault("QT_MEDIA_BACKEND", "ffmpeg")
 
 from PySide6.QtCore import QTimer  # noqa: E402
+from PySide6.QtGui import QIcon  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from . import __version__, theme, updater  # noqa: E402
+from .branding import APP_DISPLAY_NAME  # noqa: E402
 from .project_io import PROJECT_EXT  # noqa: E402
-from .app import MainWindow, drain_surviving_media_threads  # noqa: E402
+from .app import ICON_PATH, MainWindow, drain_surviving_media_threads  # noqa: E402
 
 
 class _FrenchArgumentParser(argparse.ArgumentParser):
@@ -89,19 +91,19 @@ class _VersionAction(argparse.Action):
             except (OSError, RuntimeError, ValueError):
                 parser.exit(1, f"{parser.prog}: impossible de vérifier la version.\n")
         else:
-            parser._print_message(f"{parser.prog} {__version__}\n", sys.stdout)
+            parser._print_message(f"{APP_DISPLAY_NAME} {__version__}\n", sys.stdout)
         parser.exit()
 
 
 def _parse_startup_args(
     argv: list[str],
 ) -> tuple[argparse.ArgumentParser, Path | None, list[str]]:
-    """Parse BOITIER VIDEO TOOL's option before Qt consumes its own command-line tokens."""
+    """Parse the app's option before Qt consumes its own command-line tokens."""
     launcher = os.path.basename(argv[0])
     prog = "python3 -m cove_video_editor" if launcher == "__main__.py" else launcher
     parser = _FrenchArgumentParser(
         prog=prog, allow_abbrev=False, add_help=False,
-        description="Démarrer BOITIER VIDEO TOOL, en ouvrant éventuellement un projet.",
+        description=f"Démarrer {APP_DISPLAY_NAME}, en ouvrant éventuellement un projet.",
         epilog="Les options Qt comme -platform et -style sont également acceptées. "
                "Les formes -platform, --platform, -style et --style suivies d’un "
                "argument séparé nécessitent une valeur ne commençant pas par « - ». "
@@ -114,7 +116,7 @@ def _parse_startup_args(
     )
     parser.add_argument(
         "--version", action=_VersionAction,
-        help="Afficher la version de BOITIER VIDEO TOOL et quitter.",
+        help=f"Afficher la version de {APP_DISPLAY_NAME} et quitter.",
     )
     parser.add_argument(
         "--project", metavar="CHEMIN", action=_ProjectPathAction,
@@ -148,11 +150,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_usage(file=sys.stderr)
         print(f"{parser.prog}: erreur : arguments non pris en charge : {' '.join(leftover)}",
               file=sys.stderr)
-        print("BOITIER VIDEO TOOL utilise --project CHEMIN; les options Qt "
+        print(f"{APP_DISPLAY_NAME} utilise --project CHEMIN; les options Qt "
               "comme -platform/-style sont également acceptées.", file=sys.stderr)
         return 2
-    app.setApplicationName("BOITIER VIDEO TOOL")
+    app.setApplicationName(APP_DISPLAY_NAME)
     app.setOrganizationName("BOITIER")
+    app.setWindowIcon(QIcon(str(ICON_PATH)))
     theme.apply_theme(app)
     win = MainWindow()
     mode = updater.detect_distribution_mode()

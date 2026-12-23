@@ -1,4 +1,4 @@
-"""Integrated preferences view for BOITIER VIDEO TOOL.
+"""Integrated preferences view for Boitier Video Tool.
 
 The editor remains mounted while this page is shown so opening settings never
 throws away the current project or its in-progress editing state.
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import theme
+from .branding import APP_DISPLAY_NAME
 
 
 class SettingsPage(QWidget):
@@ -40,7 +41,7 @@ class SettingsPage(QWidget):
     _SECTION_DESCRIPTIONS = {
         "appearance": "Personnalisez l’aspect de l’éditeur.",
         "updates": "Consultez les versions disponibles et les informations de mise à jour.",
-        "about": "Informations sur BOITIER VIDEO TOOL.",
+        "about": f"Informations sur {APP_DISPLAY_NAME}.",
     }
 
     def __init__(
@@ -105,7 +106,7 @@ class SettingsPage(QWidget):
         self.back_button.clicked.connect(lambda: self.backRequested.emit())
         sidebar_layout.addWidget(self.back_button)
 
-        version_label = QLabel(f"BOITIER VIDEO TOOL  ·  v{version}", sidebar)
+        version_label = QLabel(f"{APP_DISPLAY_NAME}  ·  v{version}", sidebar)
         version_label.setObjectName("SettingsSidebarVersion")
         version_label.setWordWrap(True)
         sidebar_layout.addWidget(version_label)
@@ -126,7 +127,7 @@ class SettingsPage(QWidget):
         main_layout.addWidget(title)
 
         description = QLabel(
-            "Réglages essentiels de BOITIER VIDEO TOOL, conservés sur cet ordinateur."
+            f"Réglages essentiels de {APP_DISPLAY_NAME}, conservés sur cet ordinateur."
         )
         description.setObjectName("SettingsPageDescription")
         description.setWordWrap(True)
@@ -337,7 +338,7 @@ class SettingsPage(QWidget):
             "unsupported": "Non disponible dans cette version",
         }
         layout.addWidget(self._preference_row(
-            "Version actuelle", "Version de BOITIER VIDEO TOOL sur cet ordinateur.",
+            "Version actuelle", f"Version de {APP_DISPLAY_NAME} sur cet ordinateur.",
             f"v{self._version}", card,
         ))
         layout.addWidget(self._preference_row(
@@ -351,7 +352,7 @@ class SettingsPage(QWidget):
         self.update_check_button.setObjectName("SettingsActionButton")
         self.update_check_button.setEnabled(self._update_mode in ("installed", "portable"))
         self.update_check_button.setToolTip(
-            "Vérifier les releases stables de BOITIER VIDEO TOOL sur GitHub."
+            f"Vérifier les releases stables de {APP_DISPLAY_NAME} sur GitHub."
         )
         self.update_check_button.clicked.connect(lambda: self.updateCheckRequested.emit())
         action_row.addWidget(self.update_check_button)
@@ -361,11 +362,11 @@ class SettingsPage(QWidget):
     def _about_card(self, parent: QWidget) -> QFrame:
         card, layout = self._card(
             "À propos",
-            "Informations sur cette installation de BOITIER VIDEO TOOL.",
+            f"Informations sur cette installation de {APP_DISPLAY_NAME}.",
             parent,
         )
         layout.addWidget(self._preference_row(
-            "Application", "Éditeur vidéo de bureau.", "BOITIER VIDEO TOOL", card,
+            "Application", "Éditeur vidéo de bureau.", APP_DISPLAY_NAME, card,
         ))
         layout.addWidget(self._preference_row(
             "Version", "Version actuellement exécutée.", f"v{self._version}", card,

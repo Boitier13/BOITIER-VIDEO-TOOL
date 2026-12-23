@@ -1,4 +1,4 @@
-# BOITIER VIDEO TOOL
+# Boitier Video Tool
 
 A lightweight offline video editor - a VideoPad-style timeline with multi-clip
 video, multiple audio tracks, trim / split / crop / region operations,
@@ -6,7 +6,7 @@ burn-in subtitles, and a one-shot ffmpeg export. Built with
 [PySide6](https://wiki.qt.io/Qt_for_Python). Fully offline, no cloud, no
 accounts.
 
-BOITIER VIDEO TOOL is an independently maintained derivative of
+Boitier Video Tool is an independently maintained derivative of
 [Cove Video Editor](https://github.com/Sin213/cove-video-editor). The original
 MIT license and copyright notice remain in `LICENSE`. The internal Python
 import package (`cove_video_editor`) and `.coveproj` format are retained for
@@ -24,9 +24,15 @@ Release with checksums and the Windows updater's `latest.json` manifest.
 ![Inherited baseline](https://img.shields.io/badge/inherited%20baseline-v2.5.0-informational?style=flat-square)
 
 > **Screenshot:** `docs/screenshot.png` is an inherited Cove-branded capture
-> and is intentionally not shown until a BOITIER-branded capture is available.
+> and is intentionally not shown until a Boitier Video Tool-branded capture is available.
 
 ---
+
+## What's new in v2.6.1
+
+- **Brand and icon refresh:** the exact product name is now used throughout the app, settings, CLI, documentation, and installers.
+- **Consistent app icon:** the provided image is used by the window, title bar, Windows executables and installer shortcuts, and Linux launchers.
+- Existing preferences and updater data remain compatible with installations from v2.6.0.
 
 ## What's new in v2.6.0
 
@@ -60,7 +66,7 @@ Release with checksums and the Windows updater's `latest.json` manifest.
 
 ## Inherited v2.5.0 baseline
 
-The numbered history below describes the upstream Cove codebase and is retained for context; BOITIER-specific changes begin with this independent project.
+The numbered history below describes the upstream Cove codebase and is retained for context; Boitier Video Tool-specific changes begin with this independent project.
 
 
 - **Open a project from the command line** - `--project <file>` opens a
@@ -109,7 +115,7 @@ The numbered history below describes the upstream Cove codebase and is retained 
   file there. Downloads are not automatically added to the project or timeline;
   import them through the normal media controls only if you want to edit them.
   Builds bundle yt-dlp 2026.12.12 with SHA-256 verification (Linux x86_64 and
-  Windows x86_64). BOITIER VIDEO TOOL selects its bundled copy automatically; source installs
+  Windows x86_64). Boitier Video Tool selects its bundled copy automatically; source installs
   can use an installed yt-dlp when no bundle is present.
 - **Editor-friendly MP4 preference** - the downloader prefers H.264 video
   with AAC audio in an MP4 container so the result imports cleanly into
@@ -127,7 +133,7 @@ and more legible on top.
 
 **New look**
 
-- **Frameless window with custom titlebar** - the BOITIER video-camera mark
+- **Frameless window with custom titlebar** - the Boitier Video Tool camera icon
   replaces the inherited Cove skull art; centered title + version pill,
   minimize / maximize / close on the right.
   Edge-drag resize handled via `QWindow.startSystemResize` so X11, Wayland,
@@ -262,7 +268,7 @@ and more legible on top.
   it the active burn-in track.
 - **ASS / SSA import and burn-in** - the original script is passed to
   libass for export, preserving its dialogue events and authored styling.
-  BOITIER VIDEO TOOL's live preview and Sync/Style controls are unavailable for these
+  Boitier Video Tool's live preview and Sync/Style controls are unavailable for these
   formats; pre-sync them in a subtitle editor.
 - **Live preview** for SRT / VTT at the playhead, exactly matching what
   libass burns into the export (1:1 - same font, size, position, outline).
@@ -289,15 +295,15 @@ and more legible on top.
 
 ## Install a prebuilt release
 
-Validated BOITIER artifacts are attached to the
-[BOITIER Releases page](https://github.com/Boitier13/BOITIER-VIDEO-TOOL/releases)
+Validated Boitier Video Tool artifacts are attached to the
+[Boitier Video Tool Releases page](https://github.com/Boitier13/BOITIER-VIDEO-TOOL/releases)
 after all CI and clean-runner checks pass:
 
 | OS      | Artifact                                      | Notes                                        |
 | ------- | --------------------------------------------- | -------------------------------------------- |
 | Windows | `boitier-video-tool-<version>-Setup.exe`       | Inno Setup installer (Start Menu + Desktop)  |
 | Windows | `boitier-video-tool-<version>-Portable.exe`    | Single-file, no install                      |
-| Linux   | `BOITIER-VIDEO-TOOL-<version>-x86_64.AppImage` | `chmod +x` and run                           |
+| Linux   | `Boitier-Video-Tool-<version>-x86_64.AppImage` | `chmod +x` and run                           |
 | Linux   | `boitier-video-tool_<version>_amd64.deb`       | `sudo apt install ./boitier-video-tool_*.deb` |
 
 `ffmpeg` and `ffprobe` are **bundled inside every artifact** - no additional
@@ -380,10 +386,10 @@ PYTHONPATH=src python3 -m cove_video_editor --project="/absolute/path/my project
 PYTHONPATH=src python3 -m cove_video_editor --help
 ```
 
-Relative paths use the directory where you launch BOITIER VIDEO TOOL. For a
+Relative paths use the directory where you launch Boitier Video Tool. For a
 filename starting with `-`, use the equals form: `--project=-draft.coveproj`.
-Starting without arguments still works; each run starts a separate BOITIER
-VIDEO TOOL process. Qt options such as `-platform offscreen`,
+Starting without arguments still works; each run starts a separate
+Boitier Video Tool process. Qt options such as `-platform offscreen`,
 `--platform offscreen` and `-style fusion` pass through.
 Unknown options or stray arguments are rejected with exit code 2.
 
@@ -412,7 +418,7 @@ $env:PYTHONPATH = "src"
 
 ---
 
-## Building BOITIER VIDEO TOOL artifacts yourself
+## Building Boitier Video Tool artifacts yourself
 
 PyInstaller can't cross-compile natively, so the recipe depends on your host.
 Both Linux scripts download ffmpeg automatically.
@@ -420,13 +426,13 @@ Both Linux scripts download ffmpeg automatically.
 ### Linux - AppImage + .deb
 
 ```bash
-VERSION=2.6.0 bash scripts/build-release.sh
+VERSION=2.6.1 bash scripts/build-release.sh
 # Output in release/:
-#   BOITIER-VIDEO-TOOL-2.6.0-x86_64.AppImage
-#   boitier-video-tool_2.6.0_amd64.deb
+#   Boitier-Video-Tool-2.6.1-x86_64.AppImage
+#   boitier-video-tool_2.6.1_amd64.deb
 ```
 
-`SKIP_DEB=1 VERSION=2.6.0 bash scripts/build-release.sh` builds just the
+`SKIP_DEB=1 VERSION=2.6.1 bash scripts/build-release.sh` builds just the
 AppImage.
 
 ### Windows - Setup.exe + Portable.exe (native)
@@ -435,10 +441,10 @@ Requires [Inno Setup 6](https://jrsoftware.org/isdl.php) (pre-installed on
 GitHub Actions' `windows-latest`).
 
 ```powershell
-.\build.ps1 -Version 2.6.0
+.\build.ps1 -Version 2.6.1
 # Output in release\:
-#   boitier-video-tool-2.6.0-Setup.exe
-#   boitier-video-tool-2.6.0-Portable.exe
+#   boitier-video-tool-2.6.1-Setup.exe
+#   boitier-video-tool-2.6.1-Portable.exe
 ```
 
 ### Windows - Setup.exe + Portable.exe (from Linux, via Wine)
@@ -449,15 +455,15 @@ provisions Python 3.12 for Windows, PySide6, Pillow, PyInstaller, and Inno
 Setup 6; subsequent runs reuse those tools.
 
 ```bash
-VERSION=2.6.0 bash scripts/build-windows-wine.sh
+VERSION=2.6.1 bash scripts/build-windows-wine.sh
 # Output in release/:
-#   boitier-video-tool-2.6.0-Setup.exe
-#   boitier-video-tool-2.6.0-Portable.exe
+#   boitier-video-tool-2.6.1-Setup.exe
+#   boitier-video-tool-2.6.1-Portable.exe
 ```
 
 ### Automated release via GitHub Actions
 
-Push a tag matching `vX.Y.Z` (for example, `v2.6.0`) to run
+Push a tag matching `vX.Y.Z` (for example, `v2.6.1`) to run
 `.github/workflows/release.yml`. The tag must match `pyproject.toml` and
 `cove_video_editor.__version__`, and be greater than the latest published
 release. CI reuses the unit/export smoke tests, builds both platforms, then
@@ -508,7 +514,7 @@ src/cove_video_editor/
 ├── exporter.py        ffmpeg filtergraph + ASS writer + progress loop
 ├── ffmpeg_utils.py    ffprobe wrapper + format table + binary resolution
 ├── downloader.py      yt-dlp download dialog + pinned binary verification
-└── assets/            BOITIER runtime icon (legacy Cove asset retained)
+└── assets/            Boitier Video Tool runtime icon (legacy Cove asset retained)
 
 boitier_icon.png                 Native package icon source
 
@@ -557,10 +563,10 @@ derived from elapsed time vs. completion percentage with an EMA smoother.
 
 ## Licensing
 
-- BOITIER VIDEO TOOL is an independent derivative of Cove Video Editor, distributed under the retained **MIT** license in `LICENSE`; the original copyright notice remains intact.
+- Boitier Video Tool is an independent derivative of Cove Video Editor, distributed under the retained **MIT** license in `LICENSE`; the original copyright notice remains intact.
 - The bundled `ffmpeg` / `ffprobe` binaries are the **gyan.dev
   release-essentials** (Windows) and **johnvansickle.com static** (Linux)
-  builds, both **GPLv3**. BOITIER VIDEO TOOL shells out to these binaries
+  builds, both **GPLv3**. Boitier Video Tool shells out to these binaries
   rather than linking, so the app's MIT licensing stands. If you redistribute
   release artifacts, comply with the ffmpeg GPL terms - most commonly by
   keeping `FFMPEG-LICENSE.txt` alongside the binary and pointing recipients

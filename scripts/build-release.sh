@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build .AppImage and .deb for BOITIER VIDEO TOOL.
+# Build .AppImage and .deb for Boitier Video Tool.
 #
 # Requires:
 #   - python3 (with pip)
@@ -7,7 +7,7 @@
 # Downloads static ffmpeg+ffprobe and yt-dlp builds automatically.
 #
 # Env vars:
-#   VERSION=2.6.0     # version tag used in artifact filenames
+#   VERSION=2.6.1     # version tag used in artifact filenames
 #   SKIP_DEB=1        # build only the AppImage (iteration shortcut)
 #
 # Output lands in release/.
@@ -17,8 +17,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 APP_NAME="boitier-video-tool"
-DISPLAY_NAME="BOITIER VIDEO TOOL"
-VERSION="${VERSION:-2.6.0}"
+DISPLAY_NAME="Boitier Video Tool"
+VERSION="${VERSION:-2.6.1}"
 ARCH="x86_64"
 DEB_ARCH="amd64"
 RELEASE_DIR="$ROOT/release"
@@ -275,13 +275,13 @@ cat > "$PKG_ROOT/DEBIAN/control" <<EOF
 Package: $APP_NAME
 Version: $VERSION
 Architecture: $DEB_ARCH
-Maintainer: BOITIER VIDEO TOOL contributors <noreply@github.com>
+Maintainer: Boitier Video Tool contributors <noreply@github.com>
 Installed-Size: $INSTALLED_SIZE
 Section: video
 Priority: optional
 Homepage: https://github.com/Boitier13/BOITIER-VIDEO-TOOL
-Description: BOITIER VIDEO TOOL, an offline video editor
- BOITIER VIDEO TOOL is an independent derivative of Cove Video Editor for trimming, cutting, merging,
+Description: Boitier Video Tool, an offline video editor
+ Boitier Video Tool is an independent derivative of Cove Video Editor for trimming, cutting, merging,
  and cropping video clips, adding subtitles, replacing or mixing audio tracks,
  and exporting to a range of common formats (MP4, MKV, WebM, MOV, AVI, GIF,
  MP3, WAV). ffmpeg is bundled — no external dependencies needed at runtime.

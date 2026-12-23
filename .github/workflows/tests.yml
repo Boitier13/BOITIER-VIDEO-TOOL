@@ -310,9 +310,18 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Read application version
+        shell: pwsh
+        run: |
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])"
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw 'Could not read a valid application version from pyproject.toml'
+          }
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
+
       - name: Build Setup and portable executables
         shell: pwsh
-        run: .\build.ps1 -Version 2.6.0
+        run: .\build.ps1 -Version $env:APP_VERSION
 
       - name: Smoke-test portable executable
         shell: pwsh
@@ -330,7 +339,7 @@ jobs:
           $versionCheck = Start-Process -FilePath $portable.FullName -ArgumentList @('--version') -Wait -PassThru
           Remove-Item Env:BOITIER_VERSION_FILE -ErrorAction SilentlyContinue
           if ($versionCheck.ExitCode -ne 0) { throw "Portable version check failed with exit $($versionCheck.ExitCode)" }
-          if ((Get-Content -LiteralPath $versionFile -Raw).Trim() -ne '2.6.0') {
+          if ((Get-Content -LiteralPath $versionFile -Raw).Trim() -ne $env:APP_VERSION) {
             throw 'Portable executable did not report the expected application version'
           }
 

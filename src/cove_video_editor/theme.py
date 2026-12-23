@@ -1,4 +1,4 @@
-"""BOITIER VIDEO TOOL appearance palette, fonts, and Qt stylesheet.
+"""Boitier Video Tool appearance palette, fonts, and Qt stylesheet.
 
 The light theme is the first-run default. Nunito is bundled and loaded as an
 application font so its use does not depend on fonts installed by the user.

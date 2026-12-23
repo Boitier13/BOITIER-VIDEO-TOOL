@@ -36,6 +36,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QIODevice, QSaveFile
 
+from .branding import APP_DISPLAY_NAME
 from .clip import (
     IMAGE_ASSET_DURATION_CAP,
     AddedAudio,
@@ -633,7 +634,7 @@ def deserialize_project(doc: object) -> ProjectState:
     root = _mapping(doc, "A project document")
     if root.get("format") != FORMAT:
         raise ProjectError(
-            "Ce fichier n’est pas un projet BOITIER VIDEO TOOL.")
+            f"Ce fichier n’est pas un projet {APP_DISPLAY_NAME}.")
     if "version" not in root:
         raise ProjectError("Ce projet ne contient pas de version de schéma.")
     version = root["version"]
@@ -641,7 +642,7 @@ def deserialize_project(doc: object) -> ProjectState:
         raise ProjectError("La version de schéma de ce projet est invalide.")
     if version != SCHEMA_VERSION:
         raise ProjectError(
-            f"Ce projet a été créé avec une autre version de BOITIER VIDEO TOOL "
+            f"Ce projet a été créé avec une autre version de {APP_DISPLAY_NAME} "
             f"(schéma du projet : {version}; schéma pris en charge : {SCHEMA_VERSION}).")
 
     assets: list[MediaAsset] = []
