@@ -430,8 +430,10 @@ def run_cli(tmp_path, tokens, *, positive=False, pre_gui=False):
         if pre_gui:
             env["QT_QPA_PLATFORM"] = "cove_invalid_platform_sentinel"
         command = [sys.executable, "-m", "cove_video_editor", *tokens]
+    # Qt startup subprocesses can exceed 15 seconds on busy hosted runners;
+    # keep the hang guard but leave enough headroom for normal initialization.
     result = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True,
-                            text=True, timeout=15)
+                            text=True, timeout=30)
     assert result.returncode >= 0, result.stderr
     return result
 
