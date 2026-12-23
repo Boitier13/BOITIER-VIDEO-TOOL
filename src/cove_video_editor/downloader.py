@@ -30,8 +30,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-_PROGRESS_RE = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
-_QUOTED_MP4_RE = re.compile(r'"([^"]+\.mp4)"')
+_PROGRESS_RE = re.compile(
+    r"(?:BOITIER_PROGRESS|\[download\])\s*:?\s*(\d+(?:[.,]\d+)?)\s*%",
+    re.IGNORECASE,
+)
+_ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_QUOTED_MEDIA_PATH_RE = re.compile(r"[\"']([^\"'\r\n]+\.(?:mp4|mp3))[\"']", re.IGNORECASE)
 
 
 def _quality_format(max_height: int | None = None) -> str:
@@ -55,7 +59,35 @@ QUALITY_FORMATS = {
     "720p": _quality_format(720),
     "480p": _quality_format(480),
     "360p": _quality_format(360),
+    "240p": _quality_format(240),
+    "144p": _quality_format(144),
 }
+AUDIO_QUALITY_VALUES = {
+    "Best": "0",
+    "320K": "320K",
+    "256K": "256K",
+    "192K": "192K",
+    "128K": "128K",
+    "96K": "96K",
+}
+VIDEO_QUALITY_OPTIONS = (
+    ("Best", "Meilleure qualité"),
+    ("1080p", "1080p"),
+    ("720p", "720p"),
+    ("480p", "480p"),
+    ("360p", "360p"),
+    ("240p", "240p"),
+    ("144p", "144p"),
+)
+AUDIO_QUALITY_OPTIONS = (
+    ("Best", "Meilleure qualité (VBR)"),
+    ("320K", "320 kbit/s"),
+    ("256K", "256 kbit/s"),
+    ("192K", "192 kbit/s"),
+    ("128K", "128 kbit/s"),
+    ("96K", "96 kbit/s"),
+)
+DOWNLOAD_MODES = ("video", "audio")
 
 # These keys are persisted in QSettings and consumed by the command builder;
 # only their presentation is translated.
@@ -72,6 +104,8 @@ QUALITY_LABELS = {
     "720p": "720p",
     "480p": "480p",
     "360p": "360p",
+    "240p": "240p",
+    "144p": "144p",
 }
 CONFIG_NOTE = "La configuration externe de yt-dlp est ignorée (--ignore-config)."
 
@@ -108,21 +142,43 @@ def validate_cookie_file(value: str | Path) -> Path:
 
 
 def build_download_command(base_command, *, url, quality, output_folder,
-                           ffmpeg_path=None, auth_mode="None", browser="",
-                           browser_profile="", cookie_file="") -> list[str]:
+                           ffmpeg_path=None, mode="video", auth_mode="None",
+                           browser="", browser_profile="", cookie_file="") -> list[str]:
     url = url.strip()
     if not url or url.startswith("-") or any(ord(c) < 32 or ord(c) == 127 for c in url):
-        raise DownloadInputError("Saisissez l’URL d’une vidéo. Elle ne doit pas commencer par « - ».")
+        raise DownloadInputError("Saisissez l’URL d’une vidéo ou d’un audio. Elle ne doit pas commencer par « - ».")
+    if mode not in DOWNLOAD_MODES:
+        raise DownloadInputError("Choisissez Vidéo ou Audio.")
     if auth_mode not in AUTH_MODES:
         raise DownloadInputError("Choisissez un mode d’authentification valide.")
-    # Verified against yt-dlp 2026.08.19 --help; external config must not
-    # enable cookie access behind the user's visible consent choice.
-    cmd = [*base_command, "--ignore-config", "--newline", "--no-playlist",
-           "--merge-output-format", "mp4", "--remux-video", "mp4",
-           "--format-sort", "vcodec:h264,acodec:aac,ext:mp4:m4a",
-           "-f", QUALITY_FORMATS.get(quality, QUALITY_FORMATS["Best"]),
-           "-P", str(output_folder), "-o", "%(title).200B [%(id)s].%(ext)s",
-           "--print", "after_move:filepath"]
+
+    # Pin-verified yt-dlp 2026.12.12 options. External config is ignored so
+    # it cannot enable cookies behind the user's visible consent choice.
+    cmd = [
+        *base_command,
+        "--ignore-config",
+        "--newline",
+        "--progress",
+        "--color", "never",
+        "--progress-template", "download:BOITIER_PROGRESS %(progress._percent_str)s",
+        "--no-playlist",
+    ]
+    if mode == "audio":
+        cmd.extend([
+            "--extract-audio", "--audio-format", "mp3",
+            "--audio-quality", AUDIO_QUALITY_VALUES.get(quality, AUDIO_QUALITY_VALUES["Best"]),
+            "-f", "bestaudio/best",
+        ])
+    else:
+        cmd.extend([
+            "--merge-output-format", "mp4", "--remux-video", "mp4",
+            "--format-sort", "vcodec:h264,acodec:aac,ext:mp4:m4a",
+            "-f", QUALITY_FORMATS.get(quality, QUALITY_FORMATS["Best"]),
+        ])
+    cmd.extend([
+        "-P", str(output_folder), "-o", "%(title).200B [%(id)s].%(ext)s",
+        "--print", "after_move:filepath",
+    ])
     if ffmpeg_path:
         cmd.extend(["--ffmpeg-location", ffmpeg_path])
     if auth_mode == "Browser cookies":
@@ -233,10 +289,10 @@ def failure_summary(category: str) -> str:
     return {
         "COOKIE_ACCESS_FAILED": "yt-dlp n’a pas pu accéder aux cookies sélectionnés.\nVérifiez la session du navigateur ou les droits d’accès au fichier.",
         "COOKIE_FILE_INVALID": "yt-dlp n’a pas pu utiliser ce fichier de cookies.\nChoisissez un fichier valide au format Netscape.",
-        "VIDEO_UNAVAILABLE": "Cette vidéo n’est pas accessible avec cette requête.",
+        "VIDEO_UNAVAILABLE": "Ce média n’est pas accessible avec cette requête.",
         "NETWORK_ERROR": "Une erreur réseau a interrompu le téléchargement.\nVérifiez votre connexion, puis réessayez.",
-        "YT_DLP_MISSING": "yt-dlp est nécessaire pour télécharger des vidéos.\nInstallez yt-dlp, puis réessayez.",
-        "FFMPEG_ERROR": "Impossible de traiter la vidéo.\nVérifiez que ffmpeg est disponible; consultez les détails.",
+        "YT_DLP_MISSING": "yt-dlp est nécessaire pour télécharger des vidéos ou des audios.\nInstallez yt-dlp, puis réessayez.",
+        "FFMPEG_ERROR": "Impossible de traiter le média.\nVérifiez que ffmpeg est disponible; consultez les détails.",
     }.get(category, "Le téléchargement a échoué. Consultez les détails du diagnostic yt-dlp.")
 
 
@@ -299,12 +355,13 @@ class DownloadWorker(QObject):
         quality: str,
         output_folder: Path,
         ffmpeg_path: str | None = None,
-        *, auth_mode: str = "None", browser: str = "",
+        *, mode: str = "video", auth_mode: str = "None", browser: str = "",
         browser_profile: str = "", cookie_file: str = "", extra_literals=(),
     ) -> None:
         super().__init__()
         self._url = url
         self._quality = quality
+        self._mode = mode if mode in DOWNLOAD_MODES else "video"
         self._output_folder = output_folder
         self._ffmpeg_path = ffmpeg_path
         self._auth = dict(auth_mode=auth_mode, browser=browser,
@@ -380,11 +437,13 @@ class DownloadWorker(QObject):
                 return
             cmd = build_download_command(tool.command, url=self._url, quality=self._quality,
                                          output_folder=self._output_folder,
-                                         ffmpeg_path=self._ffmpeg_path, **self._auth)
+                                         ffmpeg_path=self._ffmpeg_path, mode=self._mode,
+                                         **self._auth)
             # Include the canonical path in redaction, too; never read cookies.
             if self._auth["auth_mode"] == "Cookie file":
                 self._auth["cookie_file"] = cmd[cmd.index("--cookies") + 1]
             self._output_folder.mkdir(parents=True, exist_ok=True)
+            output_snapshot = self._output_snapshot()
             env = os.environ.copy()
             env.update(PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
             self._version_details(tool, env)  # Runs only on this worker thread.
@@ -412,7 +471,7 @@ class DownloadWorker(QObject):
                 if pct is not None:
                     last_pct = max(last_pct, pct)
                     self.progress.emit(last_pct)
-                    self.status.emit("Téléchargement en cours…")
+                    self.status.emit(f"Téléchargement en cours… {last_pct}%")
                     continue
                 maybe_path = self._path_from_line(line)
                 if maybe_path is not None:
@@ -434,7 +493,17 @@ class DownloadWorker(QObject):
                 value = failure_summary(classify_failure("\n".join(error_output), self._auth["auth_mode"]))
                 return
             if out_path is None or self._path_from_line(str(out_path)) is None:
-                value = "Téléchargement terminé, mais yt-dlp n’a signalé aucun fichier MP4 valide dans le dossier de destination."
+                out_path = self._new_output_since(output_snapshot)
+            if out_path is None:
+                media_name = "MP3" if self._mode == "audio" else "MP4"
+                self.details.emit(self._safe(
+                    "yt-dlp a terminé sans chemin de fichier exploitable. Sortie récente :\n"
+                    + "\n".join(recent_output)
+                ))
+                value = (
+                    f"Téléchargement terminé, mais aucun fichier {media_name} valide "
+                    "n’a été retrouvé dans le dossier de destination. Consultez « Détails » pour le diagnostic."
+                )
                 return
             self.progress.emit(100)
             self.status.emit(self._safe(f"Téléchargement terminé : {out_path.name}"))
@@ -514,10 +583,12 @@ class DownloadWorker(QObject):
 
     @staticmethod
     def _progress_percent(line: str) -> int | None:
-        match = _PROGRESS_RE.search(line)
+        clean = _ANSI_RE.sub("", str(line))
+        match = _PROGRESS_RE.search(clean)
         if not match:
             return None
-        return max(0, min(100, int(float(match.group(1)))))
+        percent = float(match.group(1).replace(",", "."))
+        return max(0, min(100, int(percent)))
 
     @staticmethod
     def _is_warning_line(line: str) -> bool:
@@ -556,19 +627,63 @@ class DownloadWorker(QObject):
             message = f"{message}\n\n" + "\n".join(context)
         return message
 
+    def _output_suffix(self) -> str:
+        return ".mp3" if self._mode == "audio" else ".mp4"
+
     def _path_from_line(self, line: str) -> Path | None:
-        candidate = Path(line.strip('"'))
-        quoted = _QUOTED_MP4_RE.search(line)
-        if candidate.suffix.lower() != ".mp4" and quoted:
-            candidate = Path(quoted.group(1))
+        clean = _ANSI_RE.sub("", str(line)).strip()
+        quoted = _QUOTED_MEDIA_PATH_RE.search(clean)
+        raw_path = quoted.group(1) if quoted else clean.strip("\"'")
+        if Path(raw_path).suffix.lower() != self._output_suffix():
+            return None
         try:
+            root = self._output_folder.resolve()
+            candidate = Path(raw_path)
+            if not candidate.is_absolute():
+                candidate = root / candidate
             candidate = candidate.resolve()
-            if (candidate.suffix.lower() == ".mp4" and candidate.is_file()
-                    and candidate.is_relative_to(self._output_folder.resolve())):
+            if (candidate.suffix.lower() == self._output_suffix() and candidate.is_file()
+                    and candidate.is_relative_to(root)):
                 return candidate
         except (OSError, ValueError, RuntimeError):
             pass
         return None
+
+    def _output_snapshot(self) -> dict[Path, tuple[int, int]]:
+        """Remember existing outputs so a missing yt-dlp print line can be recovered safely."""
+        snapshot: dict[Path, tuple[int, int]] = {}
+        try:
+            root = self._output_folder.resolve()
+            for path in root.iterdir():
+                if path.suffix.lower() != self._output_suffix() or not path.is_file():
+                    continue
+                resolved = path.resolve()
+                if resolved.is_relative_to(root):
+                    stat = path.stat()
+                    snapshot[resolved] = (stat.st_mtime_ns, stat.st_size)
+        except (OSError, ValueError, RuntimeError):
+            pass
+        return snapshot
+
+    def _new_output_since(self, snapshot: dict[Path, tuple[int, int]]) -> Path | None:
+        """Find exactly one new/changed expected output in the chosen destination."""
+        changed: list[Path] = []
+        try:
+            root = self._output_folder.resolve()
+            for path in root.iterdir():
+                if path.suffix.lower() != self._output_suffix() or not path.is_file():
+                    continue
+                resolved = path.resolve()
+                if not resolved.is_relative_to(root):
+                    continue
+                stat = path.stat()
+                if snapshot.get(resolved) != (stat.st_mtime_ns, stat.st_size):
+                    candidate = self._path_from_line(str(resolved))
+                    if candidate is not None:
+                        changed.append(candidate)
+        except (OSError, ValueError, RuntimeError):
+            return None
+        return changed[0] if len(changed) == 1 else None
 
 
 class DownloadVideoDialog(QDialog):
@@ -576,9 +691,9 @@ class DownloadVideoDialog(QDialog):
 
     def __init__(self, parent=None, ffmpeg_path: str | None = None, *, settings=None) -> None:  # noqa: ANN001
         super().__init__(parent)
-        self.setWindowTitle("Télécharger une vidéo")
+        self.setWindowTitle("Télécharger une vidéo ou un audio")
         self.setModal(False)
-        self.resize(580, 390)
+        self.resize(620, 460)
         self._ffmpeg_path = ffmpeg_path
         self._settings = settings
         self._thread: QThread | None = None
@@ -594,16 +709,23 @@ class DownloadVideoDialog(QDialog):
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
 
+        self.mode_combo = QComboBox()
+        self.mode_combo.addItem("Vidéo (MP4)", "video")
+        self.mode_combo.addItem("Audio uniquement (MP3)", "audio")
+        self.mode_combo.setAccessibleName("Type de téléchargement")
+        form.addRow("Type", self.mode_combo)
+
         self.url_edit = QLineEdit()
         self.url_edit.setPlaceholderText("https://…")
-        self.url_edit.setAccessibleName("Adresse Web de la vidéo")
-        form.addRow("URL de la vidéo", self.url_edit)
+        self.url_edit.setAccessibleName("Adresse Web de la vidéo ou de l’audio")
+        form.addRow("URL du média", self.url_edit)
 
+        self.quality_label = QLabel("Qualité vidéo")
         self.quality_combo = QComboBox()
-        for quality in QUALITY_FORMATS:
-            self.quality_combo.addItem(QUALITY_LABELS[quality], quality)
-        self.quality_combo.setAccessibleName("Qualité de téléchargement")
-        form.addRow("Qualité", self.quality_combo)
+        self.quality_combo.setAccessibleName("Qualité ou débit de téléchargement")
+        form.addRow(self.quality_label, self.quality_combo)
+        self.quality_hint = QLabel()
+        self.quality_hint.setWordWrap(True)
 
         folder_row = QHBoxLayout()
         self.folder_edit = QLineEdit(str(self._default_output_folder()))
@@ -615,6 +737,9 @@ class DownloadVideoDialog(QDialog):
         folder_row.addWidget(self.folder_btn)
         form.addRow("Dossier de destination", folder_row)
         root.addLayout(form)
+        root.addWidget(self.quality_hint)
+        self.mode_combo.currentIndexChanged.connect(self._media_mode_changed)
+        self._media_mode_changed()
 
         self.advanced_btn = QPushButton("Options avancées ▸")
         self.advanced_btn.setCheckable(True)
@@ -673,6 +798,10 @@ class DownloadVideoDialog(QDialog):
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
+        self.progress_bar.setTextVisible(True)
+        self.progress_bar.setFormat("%p%")
+        self.progress_bar.setMinimumHeight(18)
+        self.progress_bar.setAccessibleName("Progression du téléchargement")
         root.addWidget(self.progress_bar)
 
         self.status_label = QLabel("Prêt")
@@ -703,6 +832,29 @@ class DownloadVideoDialog(QDialog):
         btn_row.addWidget(self.cancel_btn)
         btn_row.addWidget(self.download_btn)
         root.addLayout(btn_row)
+
+    def _media_mode_changed(self, *_args) -> None:
+        mode = self.mode_combo.currentData()
+        current = self.quality_combo.currentData()
+        if mode == "audio":
+            options = AUDIO_QUALITY_OPTIONS
+            self.quality_label.setText("Débit audio")
+            self.quality_hint.setText(
+                "Télécharge un MP3. Le débit choisi ne peut pas dépasser la qualité de la source YouTube."
+            )
+        else:
+            options = VIDEO_QUALITY_OPTIONS
+            self.quality_label.setText("Résolution maximale")
+            self.quality_hint.setText(
+                "Télécharge un MP4 jusqu’à la résolution choisie; si elle n’est pas disponible, yt-dlp prend la meilleure qualité inférieure."
+            )
+        self.quality_combo.blockSignals(True)
+        self.quality_combo.clear()
+        for value, label in options:
+            self.quality_combo.addItem(label, value)
+        index = self.quality_combo.findData(current)
+        self.quality_combo.setCurrentIndex(index if index >= 0 else 0)
+        self.quality_combo.blockSignals(False)
 
     def _advanced_options_toggled(self, expanded: bool) -> None:
         self.advanced_options.setVisible(expanded)
@@ -790,8 +942,9 @@ class DownloadVideoDialog(QDialog):
         auth = self._auth_values()
         self._redaction_literals = (auth["cookie_file"], auth["browser_profile"])
         try:
+            mode = self.mode_combo.currentData()
             cmd = build_download_command(["yt-dlp"], url=url, quality=self.quality_combo.currentData(),
-                                         output_folder=output_folder, **auth)
+                                         output_folder=output_folder, mode=mode, **auth)
             if auth["auth_mode"] == "Browser cookies":
                 auth["browser_profile"] = auth["browser_profile"].strip()
                 self.profile_edit.setText(auth["browser_profile"])
@@ -805,11 +958,12 @@ class DownloadVideoDialog(QDialog):
             for key, value in auth.items():
                 self._settings.setValue("downloader/" + key, value)
         self.details_edit.clear()  # The worker supplies the config note with its diagnostics.
-        self.progress_bar.setValue(0)
-        self.status_label.setText("Démarrage du téléchargement…")
+        self.progress_bar.setRange(0, 0)  # Show activity while yt-dlp resolves formats/metadata.
+        self.status_label.setText("Préparation du téléchargement…")
         self.download_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
         self.url_edit.setEnabled(False)
+        self.mode_combo.setEnabled(False)
         self.quality_combo.setEnabled(False)
         self.folder_btn.setEnabled(False)
         self.auth_combo.setEnabled(False)
@@ -822,11 +976,12 @@ class DownloadVideoDialog(QDialog):
             self.quality_combo.currentData(),
             output_folder,
             self._ffmpeg_path,
+            mode=mode,
             **auth, extra_literals=self._redaction_literals,
         )
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
-        worker.progress.connect(self.progress_bar.setValue, Qt.QueuedConnection)
+        worker.progress.connect(self._on_download_progress, Qt.QueuedConnection)
         worker.status.connect(self.status_label.setText, Qt.QueuedConnection)
         worker.details.connect(self._append_details, Qt.QueuedConnection)
         worker.finished.connect(self._download_finished, Qt.QueuedConnection)
@@ -841,6 +996,12 @@ class DownloadVideoDialog(QDialog):
         self._thread = thread
         self._worker = worker
         thread.start()
+
+    def _on_download_progress(self, percent: int) -> None:
+        """Switch from the startup activity animation to a visible percentage."""
+        if self.progress_bar.maximum() == 0:
+            self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(max(0, min(100, int(percent))))
 
     def _cancel_download(self) -> None:
         if self._worker is not None:
@@ -869,9 +1030,13 @@ class DownloadVideoDialog(QDialog):
         self._reset_controls()
 
     def _reset_controls(self) -> None:
+        if self.progress_bar.maximum() == 0:
+            self.progress_bar.setRange(0, 100)
+            self.progress_bar.setValue(0)
         self.download_btn.setEnabled(True)
         self.cancel_btn.setEnabled(False)
         self.url_edit.setEnabled(True)
+        self.mode_combo.setEnabled(True)
         self.quality_combo.setEnabled(True)
         self.folder_btn.setEnabled(True)
         self.auth_combo.setEnabled(True)

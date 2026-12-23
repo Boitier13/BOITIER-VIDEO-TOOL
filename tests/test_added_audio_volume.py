@@ -65,12 +65,19 @@ class _FakeAudioOutput:
 
     def __init__(self) -> None:
         self._volume = 1.0
+        self._muted = False
 
     def setVolume(self, v: float) -> None:  # noqa: N802 - Qt naming
         self._volume = float(v)
 
     def volume(self) -> float:
         return self._volume
+
+    def setMuted(self, muted: bool) -> None:  # noqa: N802 - Qt naming
+        self._muted = bool(muted)
+
+    def isMuted(self) -> bool:  # noqa: N802 - Qt naming
+        return self._muted
 
 
 def _clip(name: str = "a.mp4") -> Clip:
@@ -412,6 +419,30 @@ class AddedAudioPreviewGainTests(unittest.TestCase):
         self.win._update_audio_volumes()
 
         self.assertAlmostEqual(self.outs[self.a.id].volume(), 0.25)
+
+    def test_preview_master_volume_scales_every_output(self) -> None:
+        # A fixture clip is not automatically the active preview. Select it so
+        # the main output is eligible for the scaled clip gain in this test.
+        self.win._preview_clip_id = self.win._clips[0].id
+        self.win._on_preview_volume_changed(40)
+
+        self.assertAlmostEqual(self.win.audio.volume(), 0.4)
+        self.assertAlmostEqual(self.win.clip_audio_output.volume(), 0.0)
+        self.assertAlmostEqual(self.outs[self.a.id].volume(), 0.2)
+        self.assertAlmostEqual(self.outs[self.b.id].volume(), 0.48)
+
+    def test_preview_mute_reaches_every_output_and_unmute_restores_audio(self) -> None:
+        self.win._on_preview_mute_toggled(True)
+
+        self.assertTrue(self.win.audio.isMuted())
+        self.assertTrue(self.win.clip_audio_output.isMuted())
+        self.assertTrue(all(output.isMuted() for output in self.outs.values()))
+
+        self.win._on_preview_mute_toggled(False)
+
+        self.assertFalse(self.win.audio.isMuted())
+        self.assertFalse(self.win.clip_audio_output.isMuted())
+        self.assertTrue(all(not output.isMuted() for output in self.outs.values()))
 
 
 # ---- Group F: export -------------------------------------------------------

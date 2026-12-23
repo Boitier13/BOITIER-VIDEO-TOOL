@@ -17,7 +17,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="${VERSION:-2.5.0}"
+VERSION="${VERSION:-2.6.0}"
 APP="boitier-video-tool"
 RELEASE_DIR="$ROOT/release"
 mkdir -p "$RELEASE_DIR"
@@ -140,6 +140,7 @@ rm -rf "$ROOT/build/win-onedir" "$ROOT/build/win-onefile" "$ROOT/dist"
 mkdir -p "$ROOT/build/win-onedir" "$ROOT/build/win-onefile"
 
 ASSET_DATA="src\\cove_video_editor\\assets\\boitier_icon.png;cove_video_editor\\assets"
+FONT_DATA="src\\cove_video_editor\\assets\\fonts;cove_video_editor\\assets\\fonts"
 
 COMMON_ARGS=(
   --noconfirm --clean --log-level WARN
@@ -147,6 +148,7 @@ COMMON_ARGS=(
   --icon boitier_icon.ico
   --paths src
   --add-data "$ASSET_DATA"
+  --add-data "$FONT_DATA"
   --hidden-import PySide6.QtMultimedia
   --hidden-import PySide6.QtMultimediaWidgets
   --exclude-module PySide6.QtWebEngineCore

@@ -38,9 +38,10 @@ else:
 # everything we need — opt into it before QApplication touches the plugins.
 os.environ.setdefault("QT_MEDIA_BACKEND", "ffmpeg")
 
+from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from . import theme  # noqa: E402
+from . import __version__, theme, updater  # noqa: E402
 from .project_io import PROJECT_EXT  # noqa: E402
 from .app import MainWindow, drain_surviving_media_threads  # noqa: E402
 
@@ -70,6 +71,28 @@ class _ProjectPathAction(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
+class _VersionAction(argparse.Action):
+    """Expose the packaged version even in PyInstaller's windowed builds."""
+
+    def __init__(self, option_strings, dest, **kwargs):
+        super().__init__(option_strings, dest, nargs=0, **kwargs)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        report_path = os.environ.get("BOITIER_VERSION_FILE")
+        if report_path:
+            expected_path = updater.update_data_dir() / "startup-health.ok.version"
+            try:
+                if Path(report_path).resolve() != expected_path.resolve():
+                    parser.exit(1, f"{parser.prog}: impossible de vérifier la version.\n")
+                expected_path.parent.mkdir(parents=True, exist_ok=True)
+                expected_path.write_text(f"{__version__}\n", encoding="ascii")
+            except (OSError, RuntimeError, ValueError):
+                parser.exit(1, f"{parser.prog}: impossible de vérifier la version.\n")
+        else:
+            parser._print_message(f"{parser.prog} {__version__}\n", sys.stdout)
+        parser.exit()
+
+
 def _parse_startup_args(
     argv: list[str],
 ) -> tuple[argparse.ArgumentParser, Path | None, list[str]]:
@@ -88,6 +111,10 @@ def _parse_startup_args(
     parser.add_argument(
         "-h", "--help", action="help",
         help="Afficher ce message d’aide et quitter.",
+    )
+    parser.add_argument(
+        "--version", action=_VersionAction,
+        help="Afficher la version de BOITIER VIDEO TOOL et quitter.",
     )
     parser.add_argument(
         "--project", metavar="CHEMIN", action=_ProjectPathAction,
@@ -128,10 +155,17 @@ def main(argv: list[str] | None = None) -> int:
     app.setOrganizationName("BOITIER")
     theme.apply_theme(app)
     win = MainWindow()
+    mode = updater.detect_distribution_mode()
+    health_plan = updater.startup_health_plan(__version__, mode)
     try:
         win.show()
         if project_path is not None:
             win.open_startup_project(project_path)
+        if health_plan is not None:
+            QTimer.singleShot(
+                8000,
+                lambda plan=health_plan: updater.complete_startup_health_plan(plan),
+            )
         code = app.exec()
     finally:
         # A parked media thread needs joining even after the event loop ends.

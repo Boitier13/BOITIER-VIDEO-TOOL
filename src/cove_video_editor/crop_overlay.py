@@ -4,6 +4,8 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QKeyEvent, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
+from . import theme
+
 
 HANDLE_SIZE = 10
 HIT_PAD = 14
@@ -210,7 +212,8 @@ class CropOverlay(QWidget):
         v = self._video_display_rect()
         c = self._crop_rect_widget()
 
-        dim = QColor(0, 0, 0, 150)
+        dim = QColor(theme.CROP_MATTE)
+        dim.setAlpha(150)
         if c.top() > v.top():
             p.fillRect(QRectF(v.left(), v.top(), v.width(), c.top() - v.top()), dim)
         if c.bottom() < v.bottom():
@@ -226,14 +229,14 @@ class CropOverlay(QWidget):
             y = c.top() + c.height() * i / 3
             p.drawLine(QPointF(c.left(), y), QPointF(c.right(), y))
 
-        border_pen = QPen(QColor("#5fb4ff"))
+        border_pen = QPen(QColor(theme.CROP_ACCENT))
         border_pen.setWidth(2)
         p.setPen(border_pen)
         p.setBrush(Qt.NoBrush)
         p.drawRect(c)
 
-        p.setBrush(QColor("#5fb4ff"))
-        p.setPen(QPen(QColor("#0d1216"), 1))
+        p.setBrush(QColor(theme.CROP_ACCENT))
+        p.setPen(QPen(QColor(theme.CROP_HANDLE_BORDER), 1))
         s = HANDLE_SIZE
         for pt in self._handle_centers(c).values():
             p.drawRect(QRectF(pt.x() - s / 2, pt.y() - s / 2, s, s))
@@ -246,9 +249,11 @@ class CropOverlay(QWidget):
             tw = p.fontMetrics().horizontalAdvance(tag)
             badge = QRectF(c.left() + 8, c.top() + 8, tw + 14, 20)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(13, 18, 22, 210))
+            badge_bg = QColor(theme.CROP_PILL_BG)
+            badge_bg.setAlpha(210)
+            p.setBrush(badge_bg)
             p.drawRoundedRect(badge, 4, 4)
-            p.setPen(QColor("#5fb4ff"))
+            p.setPen(QColor(theme.CROP_ACCENT))
             p.drawText(badge, Qt.AlignCenter, tag)
 
         p.end()

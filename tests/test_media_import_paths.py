@@ -582,5 +582,23 @@ class ExistingDropRegressionTests(unittest.TestCase):
             self.assertEqual(audio, [])
 
 
+class DownloadedMediaNotificationTests(unittest.TestCase):
+    def test_downloaded_media_stays_on_disk_and_is_not_imported(self) -> None:
+        for filename in ("downloaded.mp4", "downloaded.mp3"):
+            with self.subTest(filename=filename), TemporaryDirectory() as td:
+                media_path = Path(td) / filename
+                recorder = _Recorder()
+                win = _bare_window(recorder)
+
+                MainWindow._on_download_media_finished(win, media_path)
+
+                self.assertEqual(recorder.calls, [])
+                self.assertEqual(len(win._status_messages), 1)
+                message = win._status_messages[0]
+                self.assertIn(filename, message)
+                self.assertIn(str(media_path.parent), message)
+                self.assertIn("non importé", message)
+
+
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

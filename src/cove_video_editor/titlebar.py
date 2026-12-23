@@ -16,6 +16,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QMouseEvent, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QHBoxLayout,
     QLabel,
     QMainWindow,
@@ -52,7 +53,7 @@ class _BrandBadge(QLabel):
         p.setRenderHint(QPainter.SmoothPixmapTransform, True)
         # Rounded square background
         p.setPen(QPen(QColor(theme.BORDER_HI), 1))
-        p.setBrush(QColor("#0b1114"))
+        p.setBrush(QColor(theme.PANEL_2))
         r = self.rect().adjusted(0, 0, -1, -1)
         p.drawRoundedRect(r, 7, 7)
         if self._src is not None:
@@ -110,16 +111,13 @@ class _IconButton(QToolButton):
 
 
 class TitleBar(QWidget):
-    """Top bar rendered inside the frameless QMainWindow.
-
-    Emits nothing — it reaches into the owning window directly for move /
-    min / max / close because it's internal to MainWindow and that keeps
-    the plumbing simple.
-    """
+    """Frameless title bar with brand, theme, settings and window controls."""
 
     minimizeRequested = Signal()
     maxRestoreRequested = Signal()
     closeRequested = Signal()
+    settingsRequested = Signal()
+    themeRequested = Signal(str)
 
     def __init__(self, window: QMainWindow, *, title: str, version: str) -> None:
         super().__init__()
@@ -127,46 +125,120 @@ class TitleBar(QWidget):
         self.setFixedHeight(44)
         self.setAutoFillBackground(True)
 
+        # Equal-width side regions keep the brand/version group centered even
+        # though the right side has more controls than the left.
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(12, 0, 6, 0)
-        lay.setSpacing(10)
+        lay.setContentsMargins(8, 0, 6, 0)
+        lay.setSpacing(0)
 
+        left = QWidget(self)
+        left.setFixedWidth(236)
+        left_lay = QHBoxLayout(left)
+        left_lay.setContentsMargins(4, 0, 0, 0)
+        left_lay.setSpacing(8)
         self.badge = _BrandBadge()
-        lay.addWidget(self.badge, 0, Qt.AlignVCenter)
+        left_lay.addWidget(self.badge, 0, Qt.AlignVCenter)
+
+        self.settings_btn = QToolButton(left)
+        self.settings_btn.setObjectName("SettingsBtn")
+        self.settings_btn.setText("⚙")
+        self.settings_btn.setFixedSize(32, 28)
+        self.settings_btn.setToolTip("Paramètres")
+        self.settings_btn.setAccessibleName("Ouvrir les paramètres")
+        self.settings_btn.setCursor(Qt.PointingHandCursor)
+        self.settings_btn.setAutoRaise(True)
+        self.settings_btn.clicked.connect(lambda: self.settingsRequested.emit())
+        left_lay.addWidget(self.settings_btn, 0, Qt.AlignVCenter)
+        left_lay.addStretch(1)
+        lay.addWidget(left, 0)
 
         lay.addStretch(1)
 
-        self.title_lbl = QLabel(title)
+        center = QWidget(self)
+        center_lay = QHBoxLayout(center)
+        center_lay.setContentsMargins(0, 0, 0, 0)
+        center_lay.setSpacing(8)
+        self.title_lbl = QLabel(title, center)
         self.title_lbl.setObjectName("BrandTitle")
-        lay.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
+        center_lay.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
 
-        self.version_lbl = QLabel(f"v{version}")
+        self.version_lbl = QLabel(f"v{version}", center)
         self.version_lbl.setObjectName("VersionPill")
-        lay.addWidget(self.version_lbl, 0, Qt.AlignVCenter)
+        center_lay.addWidget(self.version_lbl, 0, Qt.AlignVCenter)
+        lay.addWidget(center, 0, Qt.AlignVCenter)
 
         lay.addStretch(1)
 
-        self.min_btn = _IconButton("min")
+        right = QWidget(self)
+        right.setFixedWidth(236)
+        right_lay = QHBoxLayout(right)
+        right_lay.setContentsMargins(0, 0, 0, 0)
+        right_lay.setSpacing(4)
+        right_lay.addStretch(1)
+
+        self.theme_switch = QWidget(right)
+        self.theme_switch.setObjectName("ThemeSwitch")
+        self.theme_switch.setFixedSize(104, 28)
+        theme_lay = QHBoxLayout(self.theme_switch)
+        theme_lay.setContentsMargins(2, 2, 2, 2)
+        theme_lay.setSpacing(2)
+        self.theme_group = QButtonGroup(self)
+        self.theme_group.setExclusive(True)
+        self.light_theme_btn = self._theme_button("Clair", theme.LIGHT_THEME)
+        self.dark_theme_btn = self._theme_button("Sombre", theme.DARK_THEME)
+        for button, mode in (
+            (self.light_theme_btn, theme.LIGHT_THEME),
+            (self.dark_theme_btn, theme.DARK_THEME),
+        ):
+            self.theme_group.addButton(button)
+            button.clicked.connect(
+                lambda checked=False, selected=mode:
+                    self.themeRequested.emit(selected) if checked else None
+            )
+            theme_lay.addWidget(button, 1)
+        right_lay.addWidget(self.theme_switch, 0, Qt.AlignVCenter)
+
+        self.min_btn = _IconButton("min", right)
         self.min_btn.setToolTip("Réduire")
         self.min_btn.clicked.connect(self.minimizeRequested)
-        lay.addWidget(self.min_btn)
+        right_lay.addWidget(self.min_btn, 0, Qt.AlignVCenter)
 
-        self.max_btn = _IconButton("max")
+        self.max_btn = _IconButton("max", right)
         self.max_btn.setToolTip("Agrandir / Restaurer")
         self.max_btn.clicked.connect(self.maxRestoreRequested)
-        lay.addWidget(self.max_btn)
+        right_lay.addWidget(self.max_btn, 0, Qt.AlignVCenter)
 
-        self.close_btn = _IconButton("close")
+        self.close_btn = _IconButton("close", right)
         self.close_btn.setObjectName("CloseBtn")
         self.close_btn.setToolTip("Fermer")
         self.close_btn.clicked.connect(self.closeRequested)
-        lay.addWidget(self.close_btn)
+        right_lay.addWidget(self.close_btn, 0, Qt.AlignVCenter)
+        lay.addWidget(right, 0)
+
+        self.set_theme_mode(theme.current_theme_mode())
+
+    def _theme_button(self, label: str, mode: str) -> QToolButton:
+        button = QToolButton(self.theme_switch)
+        button.setObjectName("ThemeOption")
+        button.setText(label)
+        button.setCheckable(True)
+        button.setCursor(Qt.PointingHandCursor)
+        button.setToolTip(f"Utiliser le thème {label.lower()}")
+        button.setAccessibleName(f"Thème {label.lower()}")
+        button.setProperty("themeMode", mode)
+        return button
+
+    def set_theme_mode(self, mode: object) -> None:
+        """Keep the segmented title-bar selector in sync with the active theme."""
+        selected = theme.normalize_theme_mode(mode)
+        self.light_theme_btn.setChecked(selected == theme.LIGHT_THEME)
+        self.dark_theme_btn.setChecked(selected == theme.DARK_THEME)
 
     # ── painting (solid color + bottom border) ───────────────────────────
     def paintEvent(self, _event) -> None:  # noqa: ANN001
         p = QPainter(self)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#0f161a"))
+        p.setBrush(QColor(theme.BG))
         p.drawRect(self.rect())
         p.setPen(QPen(QColor(theme.BORDER), 1))
         p.drawLine(0, self.height() - 1, self.width(), self.height() - 1)

@@ -7,7 +7,7 @@
 # Downloads static ffmpeg+ffprobe and yt-dlp builds automatically.
 #
 # Env vars:
-#   VERSION=2.5.0     # version tag used in artifact filenames
+#   VERSION=2.6.0     # version tag used in artifact filenames
 #   SKIP_DEB=1        # build only the AppImage (iteration shortcut)
 #
 # Output lands in release/.
@@ -18,7 +18,7 @@ cd "$ROOT"
 
 APP_NAME="boitier-video-tool"
 DISPLAY_NAME="BOITIER VIDEO TOOL"
-VERSION="${VERSION:-2.5.0}"
+VERSION="${VERSION:-2.6.0}"
 ARCH="x86_64"
 DEB_ARCH="amd64"
 RELEASE_DIR="$ROOT/release"
@@ -139,6 +139,7 @@ echo "==> Running PyInstaller"
     --name "$APP_NAME" \
     --paths src \
     --add-data "src/cove_video_editor/assets/boitier_icon.png:cove_video_editor/assets" \
+    --add-data "src/cove_video_editor/assets/fonts:cove_video_editor/assets/fonts" \
     --hidden-import PySide6.QtMultimedia \
     --hidden-import PySide6.QtMultimediaWidgets \
     --exclude-module PySide6.QtWebEngineCore \

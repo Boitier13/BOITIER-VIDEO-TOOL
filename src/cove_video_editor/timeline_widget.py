@@ -34,7 +34,7 @@ from PySide6.QtGui import (
     QPolygonF,
     QWheelEvent,
 )
-from PySide6.QtWidgets import QMenu, QWidget
+from PySide6.QtWidgets import QMenu, QSizePolicy, QWidget
 
 from . import theme
 from .clip import AddedAudio, Clip, sequence_length, sort_clips
@@ -42,6 +42,7 @@ from .clip_bin import ASSET_MIME
 
 
 RULER_H = 24
+TRACK_LABEL_WIDTH = 138
 TRACK_GAP = 10
 VIDEO_TRACK_H = 70
 # Lane 0 is Audio Track 1 — shares timing with the video track's embedded
@@ -174,6 +175,7 @@ class TimelineWidget(QWidget):
     scrollRangeChanged = Signal(int, int)         # scroll_max, page (in px)
     scrollValueChanged = Signal(int)              # current scroll_x (in px)
     pixelsPerSecondChanged = Signal(float)        # emitted when zoom level changes
+    trackLayoutChanged = Signal()                  # track rows/heights changed
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -242,6 +244,7 @@ class TimelineWidget(QWidget):
             RULER_H + TRACK_GAP + self._video_h + audio_total + 4
         )
         self.setMinimumHeight(total)
+        self.trackLayoutChanged.emit()
 
     # ---- public API ---------------------------------------------------
 
@@ -436,6 +439,21 @@ class TimelineWidget(QWidget):
         h = self._audio_lane_heights[lane] if 0 <= lane < len(self._audio_lane_heights) else AUDIO_LANE_DEFAULT_H
         return QRect(tr.left(), top, tr.width(), h)
 
+    def track_label_rows(self) -> list[tuple[int, int, str, str, str]]:
+        """Return y/height/title/detail/icon data for the label gutter."""
+        video = self._video_rect()
+        rows = [(
+            video.top(), video.height(), "Vidéo / Image", "Piste visuelle", "video",
+        )]
+        for lane in range(len(self._audio_lane_heights)):
+            rect = self._audio_lane_rect(lane)
+            if lane == 0:
+                title, detail = "Audio / Musique", "Son du clip et mixage"
+            else:
+                title, detail = f"Audio {lane + 1}", "Musique / effets"
+            rows.append((rect.top(), rect.height(), title, detail, "audio"))
+        return rows
+
     def _audio_rect(self) -> QRect:
         """Shortcut for lane 0 — kept as a property used by many callers."""
         return self._audio_lane_rect(0)
@@ -499,6 +517,13 @@ class TimelineWidget(QWidget):
         self._paint_audio_track(p, self._audio_lane_rect(0))
         for lane in range(1, len(self._audio_lane_heights)):
             self._paint_added_audio_track(p, self._audio_lane_rect(lane), lane)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(theme.C_BORDER_HI, 1))
+        for track_rect in [vr, *(
+            self._audio_lane_rect(lane)
+            for lane in range(len(self._audio_lane_heights))
+        )]:
+            p.drawRect(track_rect.adjusted(0, 0, -1, -1))
         self._paint_chain_chips(p, vr)
         self._paint_divider(p)
 
@@ -507,9 +532,13 @@ class TimelineWidget(QWidget):
             sx = self._time_to_x(self._sel_start)
             ex = self._time_to_x(self._sel_end)
             band = QRect(sx, rr.top(), max(1, ex - sx), last_r.bottom() - rr.top())
-            # Teal selection tint, matches the accent scheme.
-            p.fillRect(band, QColor(94, 234, 212, 40))
-            pen = QPen(QColor(94, 234, 212, 210))
+            # Theme-colored selection tint, kept translucent over clip art.
+            selection_fill = QColor(theme.ACCENT)
+            selection_fill.setAlpha(40)
+            p.fillRect(band, selection_fill)
+            selection_edge = QColor(theme.ACCENT)
+            selection_edge.setAlpha(210)
+            pen = QPen(selection_edge)
             pen.setWidth(2)
             p.setPen(pen)
             p.drawLine(sx, rr.top(), sx, last_r.bottom())
@@ -518,8 +547,9 @@ class TimelineWidget(QWidget):
         # playhead on top
         ph_x = self._time_to_x(self._playhead)
         if rr.left() - 4 <= ph_x <= rr.right() + 4:
-            # Soft teal glow behind the playhead for the design's look.
-            glow = QColor(94, 234, 212, 70)
+            # Soft theme-accent glow behind the playhead.
+            glow = QColor(theme.ACCENT)
+            glow.setAlpha(70)
             p.setPen(QPen(glow, 3))
             p.drawLine(ph_x, rr.top(), ph_x, last_r.bottom())
             p.setPen(QPen(theme.C_ACCENT, 1))
@@ -541,7 +571,10 @@ class TimelineWidget(QWidget):
 
         step = _choose_tick_step(self._pps)
         total = max(1.0, self._total_length() + 2.0)
-        f = p.font(); f.setPointSize(8); p.setFont(f)
+        f = p.font()
+        f.setFamily(theme.resolve_fonts()[1])
+        f.setPointSize(8)
+        p.setFont(f)
         t = 0.0
         while t < total + step:
             x = self._time_to_x(t)
@@ -639,7 +672,8 @@ class TimelineWidget(QWidget):
         if is_selected:
             left = QRect(r.left(), r.top(), HANDLE_W, r.height()).intersected(self._video_rect())
             right = QRect(r.right() - HANDLE_W, r.top(), HANDLE_W, r.height()).intersected(self._video_rect())
-            handle_fill = QColor(94, 234, 212, 170)
+            handle_fill = QColor(theme.ACCENT)
+            handle_fill.setAlpha(170)
             p.fillRect(left, handle_fill)
             p.fillRect(right, handle_fill)
 
@@ -658,7 +692,9 @@ class TimelineWidget(QWidget):
     def _paint_chain_icon(self, p: QPainter, rect: QRect, linked: bool) -> None:
         # Rounded chip background
         p.setPen(QPen(theme.C_BORDER_HI, 1))
-        p.setBrush(QColor(10, 16, 19, 230))
+        chip_background = QColor(theme.BG)
+        chip_background.setAlpha(230)
+        p.setBrush(chip_background)
         p.drawRoundedRect(rect.adjusted(0, 0, -1, -1), 5, 5)
 
         color = theme.C_ACCENT if linked else theme.C_DANGER
@@ -719,7 +755,7 @@ class TimelineWidget(QWidget):
                 continue
 
             if not c.asset.has_audio or c.audio_removed:
-                p.fillRect(r_vis, QColor("#0a1013"))
+                p.fillRect(r_vis, theme.C_RULER_BG)
                 p.setPen(theme.C_TEXT_3)
                 label = (
                     "(audio retiré — cliquez sur le maillon pour le restaurer)"
@@ -781,19 +817,19 @@ class TimelineWidget(QWidget):
             if audio.peaks and audio.rate > 0:
                 self._draw_added_audio_chunk(
                     p, audio.peaks, audio.rate,
-                    tile, tile_vis, audio.src_span, theme.C_WARN,
+                    tile, tile_vis, audio.src_span, theme.C_AUDIO_WAVE,
                     src_start=audio.src_start,
                 )
             self._draw_added_audio_badge(p, audio, tile_vis)
             selected = audio.id == self._added_audio_selected_id
             if selected:
-                pen = QPen(theme.C_WARN)
+                pen = QPen(theme.C_ACCENT)
                 pen.setWidth(2)
                 p.setPen(pen)
                 p.setBrush(Qt.NoBrush)
                 p.drawRect(tile_vis.adjusted(0, 0, -1, -1))
                 hw = HANDLE_W
-                handle_color = QColor(theme.C_WARN)
+                handle_color = QColor(theme.C_ACCENT)
                 handle_color.setAlpha(100)
                 p.fillRect(QRect(tile_vis.left(), tile_vis.top(), hw, tile_vis.height()), handle_color)
                 p.fillRect(QRect(tile_vis.right() - hw, tile_vis.top(), hw, tile_vis.height()), handle_color)
@@ -1874,6 +1910,85 @@ class TimelineWidget(QWidget):
     def sizeHint(self) -> QSize:
         audio_total = sum(self._audio_lane_heights) + TRACK_GAP * len(self._audio_lane_heights)
         return QSize(900, RULER_H + TRACK_GAP + self._video_h + audio_total + 4)
+
+
+class TimelineTrackHeader(QWidget):
+    """Fixed label gutter aligned to the timeline's painted track rows."""
+
+    def __init__(self, timeline: TimelineWidget, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._timeline = timeline
+        self.setObjectName("TimelineTrackHeader")
+        self.setFixedWidth(TRACK_LABEL_WIDTH)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+        timeline.trackLayoutChanged.connect(self.update)
+
+    def paintEvent(self, _event) -> None:  # noqa: ANN001
+        p = QPainter(self)
+        p.fillRect(self.rect(), theme.C_RULER_BG)
+        p.setPen(QPen(theme.C_BORDER, 1))
+        p.drawLine(0, RULER_H - 1, self.width(), RULER_H - 1)
+        p.drawLine(self.width() - 1, 0, self.width() - 1, self.height())
+
+        for top, height, title, detail, kind in self._timeline.track_label_rows():
+            row = QRect(0, top, self.width(), height)
+            p.fillRect(row, theme.C_PANEL)
+            p.fillRect(QRect(0, top, 3, height), theme.C_ACCENT)
+            p.setPen(QPen(theme.C_BORDER, 1))
+            p.drawLine(0, row.bottom(), self.width(), row.bottom())
+
+            icon_x = 13
+            icon_y = row.center().y() - 5
+            p.setPen(QPen(theme.C_ACCENT, 1.5))
+            p.setBrush(Qt.NoBrush)
+            if kind == "video":
+                p.drawRoundedRect(QRect(icon_x, icon_y + 1, 13, 9), 2, 2)
+                p.setBrush(theme.C_ACCENT)
+                p.drawPolygon([
+                    QPoint(icon_x + 13, icon_y + 3),
+                    QPoint(icon_x + 18, icon_y + 1),
+                    QPoint(icon_x + 18, icon_y + 10),
+                    QPoint(icon_x + 13, icon_y + 8),
+                ])
+            else:
+                p.drawLine(icon_x + 12, icon_y - 2, icon_x + 12, icon_y + 8)
+                p.drawLine(icon_x + 12, icon_y - 2, icon_x + 17, icon_y - 4)
+                p.drawEllipse(QRect(icon_x + 6, icon_y + 6, 7, 5))
+
+            text_left = 38
+            text_width = max(1, self.width() - text_left - 7)
+            title_font = p.font()
+            title_font.setPointSizeF(9.0)
+            title_font.setBold(True)
+            p.setFont(title_font)
+            title_metrics = p.fontMetrics()
+            detail_font = p.font()
+            detail_font.setPointSizeF(7.5)
+            detail_font.setBold(False)
+            p.setFont(detail_font)
+            detail_metrics = p.fontMetrics()
+            block_height = title_metrics.height() + detail_metrics.height()
+            title_y = row.top() + max(0, (height - block_height) // 2)
+            title_rect = QRect(text_left, title_y, text_width, title_metrics.height())
+            detail_rect = QRect(
+                text_left, title_y + title_metrics.height(),
+                text_width, detail_metrics.height(),
+            )
+            p.setPen(theme.C_TEXT)
+            p.setFont(title_font)
+            p.drawText(
+                title_rect,
+                Qt.AlignLeft | Qt.AlignVCenter | Qt.TextSingleLine,
+                title_metrics.elidedText(title, Qt.ElideRight, text_width),
+            )
+            p.setPen(theme.C_TEXT_3)
+            p.setFont(detail_font)
+            p.drawText(
+                detail_rect,
+                Qt.AlignLeft | Qt.AlignVCenter | Qt.TextSingleLine,
+                detail_metrics.elidedText(detail, Qt.ElideRight, text_width),
+            )
+        p.end()
 
 
 def fit_pixels_per_second(

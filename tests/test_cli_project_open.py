@@ -28,7 +28,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import shiboken6
 from PySide6.QtCore import QCoreApplication, QEvent, QTimer, QUrl, Qt
 from PySide6.QtGui import QTextDocument, Qt as GuiQt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 from cove_video_editor import __main__ as entry, __version__, project_io
 from cove_video_editor import app as app_mod
 from cove_video_editor.app import MainWindow
@@ -38,6 +38,12 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TITLE = f"BOITIER VIDEO TOOL v{__version__}"
 WORKERS = ("_start_encoder_probe", "_kick_off_thumbs", "_kick_off_waveform",
            "_kick_off_added_waveform")
+
+
+def mark_startup_timer_stage(name):
+    stage_file = os.environ.get("PYTEST_STARTUP_TIMER_STAGE_FILE")
+    if stage_file:
+        Path(stage_file).write_text(name, encoding="utf-8")
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -580,17 +586,26 @@ def test_real_startup_failure_modal_once_empty_unchanged(tmp_path, failure):
 
 
 class WindowTests(unittest.TestCase):
+    def __init__(self, methodName="runTest"):
+        mark_startup_timer_stage("testcase-constructor-entered")
+        super().__init__(methodName)
+        mark_startup_timer_stage(f"testcase-constructor-finished: {methodName}")
+
     def setUp(self):
+        mark_startup_timer_stage("setUp-entered")
         self.temp = tempfile.TemporaryDirectory()
         self.tmp = Path(self.temp.name)
         self.addCleanup(self.temp.cleanup)
+        mark_startup_timer_stage("setUp-temp-created")
         for name in WORKERS:
             p = patch.object(MainWindow, name, lambda *a: None)
             p.start()
             self.addCleanup(p.stop)
+        mark_startup_timer_stage("setUp-workers-patched")
         p = patch.object(app_mod, "_show_warning", return_value=None)
         self.warned = p.start()
         self.addCleanup(p.stop)
+        mark_startup_timer_stage("setUp-finished")
 
     def win(self):
         w = MainWindow()
@@ -615,6 +630,11 @@ class WindowTests(unittest.TestCase):
         for aid in list(w._added_players):
             w._destroy_added_player(aid)
         w.close()
+        # Process deferred child-timer deletion while the owning window is
+        # still alive; otherwise the next test's QApplication.processEvents()
+        # can deliver an old DeferredDelete after the parent was force-deleted.
+        for timer in list(w.findChildren(QTimer)):
+            QCoreApplication.sendPostedEvents(timer, QEvent.DeferredDelete)
         shiboken6.delete(w)
 
     def assert_title(self, w, path):
@@ -631,7 +651,41 @@ class WindowTests(unittest.TestCase):
         wanted = fixture_project(path)
         before = snapshot(path)
         w = self.win()
-        w.show()
+        paint_suppression = os.environ.get("PYTEST_SKIP_STARTUP_PAINT", "")
+        if paint_suppression in ("1", "all"):
+            w.setUpdatesEnabled(False)
+        else:
+            icon_widgets = tuple(
+                child for child in w.findChildren(QWidget)
+                if type(child).__name__ == "_IconRenderer"
+            )
+            paint_targets = {
+                "timeline": (w.timeline, w.timeline_track_header),
+                "clip-bin": (w.clip_bin,),
+                "preview": (w.video_container,),
+                "titlebar": (w.titlebar,),
+                "icons": icon_widgets,
+            }
+            if paint_suppression.startswith(("icon:", "only-icon:")):
+                only_icon = paint_suppression.startswith("only-icon:")
+                icon_kind = paint_suppression.split(":", 1)[1]
+                matching_icons = tuple(
+                    widget for widget in icon_widgets
+                    if widget._which == icon_kind
+                )
+                self.assertEqual(len(matching_icons), 1, f"expected one {icon_kind} icon renderer")
+                targets = (
+                    tuple(widget for widget in icon_widgets if widget is not matching_icons[0])
+                    if only_icon else matching_icons
+                )
+            else:
+                targets = paint_targets.get(paint_suppression, ())
+                if paint_suppression == "icons":
+                    self.assertTrue(targets, "expected custom icon renderers")
+            for widget in targets:
+                widget.setUpdatesEnabled(False)
+        if os.environ.get("PYTEST_SKIP_STARTUP_WINDOW_SHOW") != "1":
+            w.show()
         with patch.object(w, "_open_project_path", wraps=w._open_project_path) as spy:
             w.open_startup_project(path)
             spy.assert_not_called()
@@ -645,12 +699,18 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(snapshot(path), before)
 
     def test_destroyed_window_cancels_timer(self):
+        mark_startup_timer_stage("test-body-entered")
         w = self.win()
+        mark_startup_timer_stage("window-created")
         with patch.object(MainWindow, "_open_project_path") as spy:
             w.open_startup_project(self.tmp / "x.coveproj")
+            mark_startup_timer_stage("timer-started")
             shiboken6.delete(w)
+            mark_startup_timer_stage("window-deleted")
             QApplication.processEvents()
+            mark_startup_timer_stage("events-processed")
             spy.assert_not_called()
+            mark_startup_timer_stage("test-body-finished")
 
     def test_startup_timer_owned_single_shot_and_deleted_after_firing(self):
         w = self.win()

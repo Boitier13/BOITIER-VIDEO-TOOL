@@ -13,9 +13,10 @@ import package (`cove_video_editor`) and `.coveproj` format are retained for
 compatibility.
 
 One codebase, native builds for Windows and Linux: a Windows installer and
-portable exe, plus a Linux AppImage and `.deb`. A `v*` tag runs the test suite
-and export smoke test, builds all four artifacts, and smoke-checks package
-startup on clean Linux and Windows runners before staging a draft GitHub Release.
+portable exe, plus a Linux AppImage and `.deb`. A validated `vX.Y.Z` tag runs
+the test suite and export smoke test, builds all four artifacts, and smoke-checks
+package startup on clean Linux and Windows runners before publishing a GitHub
+Release with checksums and the Windows updater's `latest.json` manifest.
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-orange?style=flat-square&logo=python)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-informational?style=flat-square)
@@ -26,6 +27,36 @@ startup on clean Linux and Windows runners before staging a draft GitHub Release
 > and is intentionally not shown until a BOITIER-branded capture is available.
 
 ---
+
+## What's new in v2.6.0
+
+- **Automatic Windows updates:** installed and portable builds check published
+  releases after startup and once per day, download in the background only
+  after consent, and install only after a second confirmation. The previous
+  copy remains available until the updated app completes its startup health
+  check; a failed launch triggers rollback. Development and non-Windows builds
+  do not run the updater.
+- **Verified release manifest:** every published release includes `latest.json`
+  with exact Windows asset names, sizes, and SHA-256 hashes. The release workflow
+  validates monotonic semantic versions and publishes only after the Linux and
+  Windows tests and clean-runner smoke checks pass.
+
+## What's new in v2.5.1
+
+- **More download resolutions:** choose a maximum of 1080p, 720p, 480p,
+  360p, 240p, or 144p. The downloader selects the best available format at
+  or below the chosen height and outputs MP4.
+- **Audio-only downloads:** download an MP3 from a supported media URL at
+  best VBR quality or a selected bitrate from 320 to 96 kbit/s. Encoding
+  cannot improve on the quality of the source stream.
+- **Updated YouTube extractor:** release builds bundle SHA-256-verified
+  yt-dlp 2026.12.12.
+- **Reliable local downloads:** locate the new MP4 or MP3 if yt-dlp omits its
+  final path line. Downloads stay in the chosen folder and are not imported
+  into the project or timeline automatically; import them later only if desired.
+- **Visible progress:** request stable, newline-delimited progress from yt-dlp,
+  show activity while it prepares the download, then display the percentage in
+  both the progress bar and status text.
 
 ## Inherited v2.5.0 baseline
 
@@ -73,18 +104,16 @@ The numbered history below describes the upstream Cove codebase and is retained 
 
 ## What's new in v2.1.0
 
-- **Download Video workflow** - new toolbar button opens a native PySide6
-  download dialog. Paste a URL, pick a destination, and the file is
-  downloaded via `yt-dlp` and dropped straight onto the timeline at the
-  playhead. No detour through the OS file manager.
-  Builds bundle yt-dlp 2026.08.19 with SHA-256 verification (Linux x86_64 and
+- **Download media workflow** - a toolbar button opens a native PySide6
+  download dialog. Paste a URL, choose a destination, and yt-dlp saves the
+  file there. Downloads are not automatically added to the project or timeline;
+  import them through the normal media controls only if you want to edit them.
+  Builds bundle yt-dlp 2026.12.12 with SHA-256 verification (Linux x86_64 and
   Windows x86_64). BOITIER VIDEO TOOL selects its bundled copy automatically; source installs
   can use an installed yt-dlp when no bundle is present.
 - **Editor-friendly MP4 preference** - the downloader prefers H.264 video
   with AAC audio in an MP4 container so the result imports cleanly into
-  the editor without re-encoding.
-- **Auto-import after download** - the downloaded clip is added to the
-  Video bin and inserted at the current playhead automatically.
+  the editor without re-encoding if you choose to import it.
 - **Preview layout resize fix (issue #1)** - the preview pane now resizes
   correctly when the window is resized or the timeline track divider is
   dragged.
@@ -103,10 +132,11 @@ and more legible on top.
   minimize / maximize / close on the right.
   Edge-drag resize handled via `QWindow.startSystemResize` so X11, Wayland,
   and Windows all behave correctly.
-- **Dark teal palette** - `#0b1013` background, `#5eead4` accent, Inter for
-  UI, JetBrains Mono for timecodes and numeric labels. Centralized in
-  `theme.py` (palette + QSS) so anything you bolt onto the app gets the
-  right treatment for free.
+- **Light/dark appearance settings** - the light palette is the first-run
+  default, and the previous dark-teal palette remains available as Sombre.
+  The choice is saved and applied to the editor, including its custom-painted
+  timeline and title bar. Nunito is bundled for the interface; JetBrains Mono
+  remains the typeface for timecodes and numeric labels.
 - **Tabbed file bin** - Video / Audio / Images / Subs live side-by-side
   with live count badges. No hidden tabs; everything fits at any sane
   window width.
@@ -260,8 +290,8 @@ and more legible on top.
 ## Install a prebuilt release
 
 Validated BOITIER artifacts are attached to the
-[BOITIER Releases page](https://github.com/Boitier13/BOITIER-VIDEO-TOOL/releases).
-Tag builds remain drafts until they are reviewed and published:
+[BOITIER Releases page](https://github.com/Boitier13/BOITIER-VIDEO-TOOL/releases)
+after all CI and clean-runner checks pass:
 
 | OS      | Artifact                                      | Notes                                        |
 | ------- | --------------------------------------------- | -------------------------------------------- |
@@ -275,6 +305,23 @@ installs needed.
 
 > **Windows SmartScreen** may warn on first launch because the exe isn't
 > signed. Click **More info → Run anyway**.
+
+### Mises à jour automatiques (Windows)
+
+Les versions Windows installées et portables vérifient les releases stables
+environ 12 secondes après le démarrage, puis une fois par jour. Une mise à jour
+n’est téléchargée qu’après confirmation; l’installation et le redémarrage
+demandent une seconde confirmation. L’installateur Inno Setup reste interactif
+et aucune installation silencieuse n’est lancée. La nouvelle version doit
+démarrer avec succès avant
+que l’ancienne copie soit supprimée; sinon, elle est restaurée. Les builds de
+développement et les versions non Windows n’effectuent pas de mise à jour.
+
+Le journal de mise à jour ne contient ni URL ni secret. Comme les fichiers
+temporaires, il reste dans le profil de l’utilisateur, séparé des fichiers du
+programme. Chaque release
+publiée inclut `latest.json`, avec la version, la taille et le SHA-256 des
+exécutables Windows; la CI refuse de publier si ce manifeste manque.
 
 ---
 
@@ -373,13 +420,13 @@ Both Linux scripts download ffmpeg automatically.
 ### Linux - AppImage + .deb
 
 ```bash
-VERSION=2.5.0 bash scripts/build-release.sh
+VERSION=2.6.0 bash scripts/build-release.sh
 # Output in release/:
-#   BOITIER-VIDEO-TOOL-2.5.0-x86_64.AppImage
-#   boitier-video-tool_2.5.0_amd64.deb
+#   BOITIER-VIDEO-TOOL-2.6.0-x86_64.AppImage
+#   boitier-video-tool_2.6.0_amd64.deb
 ```
 
-`SKIP_DEB=1 VERSION=2.5.0 bash scripts/build-release.sh` builds just the
+`SKIP_DEB=1 VERSION=2.6.0 bash scripts/build-release.sh` builds just the
 AppImage.
 
 ### Windows - Setup.exe + Portable.exe (native)
@@ -388,10 +435,10 @@ Requires [Inno Setup 6](https://jrsoftware.org/isdl.php) (pre-installed on
 GitHub Actions' `windows-latest`).
 
 ```powershell
-.\build.ps1 -Version 2.5.0
+.\build.ps1 -Version 2.6.0
 # Output in release\:
-#   boitier-video-tool-2.5.0-Setup.exe
-#   boitier-video-tool-2.5.0-Portable.exe
+#   boitier-video-tool-2.6.0-Setup.exe
+#   boitier-video-tool-2.6.0-Portable.exe
 ```
 
 ### Windows - Setup.exe + Portable.exe (from Linux, via Wine)
@@ -402,28 +449,31 @@ provisions Python 3.12 for Windows, PySide6, Pillow, PyInstaller, and Inno
 Setup 6; subsequent runs reuse those tools.
 
 ```bash
-VERSION=2.5.0 bash scripts/build-windows-wine.sh
+VERSION=2.6.0 bash scripts/build-windows-wine.sh
 # Output in release/:
-#   boitier-video-tool-2.5.0-Setup.exe
-#   boitier-video-tool-2.5.0-Portable.exe
+#   boitier-video-tool-2.6.0-Setup.exe
+#   boitier-video-tool-2.6.0-Portable.exe
 ```
 
 ### Automated release via GitHub Actions
 
-Push a tag matching `v*` (for example, `v2.5.0`) to run
-`.github/workflows/release.yml`. It reuses the unit and export smoke tests,
-builds both platforms, then smoke-installs/starts the AppImage, `.deb`, Setup,
-and Portable packages on fresh runners. Only after those checks pass does it
-create a draft GitHub Release; publishing that draft is a deliberate review step.
+Push a tag matching `vX.Y.Z` (for example, `v2.6.0`) to run
+`.github/workflows/release.yml`. The tag must match `pyproject.toml` and
+`cove_video_editor.__version__`, and be greater than the latest published
+release. CI reuses the unit/export smoke tests, builds both platforms, then
+smoke-installs/starts the AppImage, `.deb`, Setup and Portable packages on fresh
+runners. Only after every check passes does it publish a GitHub Release with
+SHA-256 sidecars and a generated `latest.json` manifest for the Windows updater.
 
 ### Tests and clean-runner checks
 
 `.github/workflows/tests.yml` runs on branch pushes and pull requests, testing
-Python 3.10 and 3.12 on Ubuntu. The Python 3.12 job also runs
+Python 3.10 and 3.12 on Ubuntu, plus the downloader and media-import tests on a
+clean Windows runner. The Python 3.12 Ubuntu job also runs
 `scripts/smoke-export-formats.py`, which exercises the supported export formats
 against generated media and validates the results with `ffprobe`. Release builds
 reuse this workflow before packaging; a separate pair of fresh runners smoke-test
-the resulting Linux and Windows installers before a draft can be created.
+the resulting Linux and Windows installers before the release is published.
 
 For a local run, install FFmpeg and the Qt runtime libraries listed in the
 workflow, then from the repository root:
@@ -501,7 +551,7 @@ derived from elapsed time vs. completion percentage with an EMA smoother.
 - [FFmpeg](https://ffmpeg.org/) - every video frame, audio sample, and filter.
 - [libass](https://github.com/libass/libass) (inside ffmpeg) - subtitle burn-in.
 - [Inno Setup](https://jrsoftware.org/isinfo.php) - the `Setup.exe` installer.
-- [Inter](https://rsms.me/inter/) + [JetBrains Mono](https://www.jetbrains.com/lp/mono/) - design fonts.
+- [Nunito](https://github.com/googlefonts/nunito) ([SIL Open Font License](src/cove_video_editor/assets/fonts/OFL.txt)) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/) - bundled/interface typefaces.
 
 ---
 

@@ -69,9 +69,11 @@ jobs:
         env:
           PYTHONPATH: src
           QT_QPA_PLATFORM: offscreen
+          PYTEST_LAST_TEST_FILE: /tmp/boitier-pytest-last-test
         run: |
+          rm -f /tmp/boitier-pytest-last-test
           set +e
-          python -m pytest -q --junitxml=pytest-results.xml
+          python -X faulthandler -m pytest -vv --junitxml=pytest-results.xml
           result=$?
           if [ "$result" -ne 0 ]; then
             python - <<'PY'
@@ -81,8 +83,11 @@ jobs:
           report = Path("pytest-results.xml")
           failures = []
           if report.exists():
-              root = ElementTree.parse(report).getroot()
-              for case in root.iter("testcase"):
+              try:
+                  root = ElementTree.parse(report).getroot()
+              except ElementTree.ParseError:
+                  root = None
+              for case in root.iter("testcase") if root is not None else ():
                   failure = case.find("failure")
                   if failure is None:
                       failure = case.find("error")
@@ -108,9 +113,239 @@ jobs:
           fi
           exit "$result"
 
+      - name: Report last pytest case after failure
+        if: failure() && matrix.python-version == '3.12'
+        run: |
+          if [ -f /tmp/boitier-pytest-last-test ]; then
+            last_test=$(cat /tmp/boitier-pytest-last-test)
+            last_test=${last_test//'%'/'%25'}
+            last_test=${last_test//$'\\r'/'%0D'}
+            last_test=${last_test//$'\\n'/'%0A'}
+            echo "::error title=last pytest case::$last_test"
+          else
+            echo "::error title=last pytest case::No test case started before the failure"
+          fi
+
+      - name: Re-run test prefix through crash for context
+        if: failure() && matrix.python-version == '3.12'
+        env:
+          PYTHONPATH: src
+          QT_QPA_PLATFORM: offscreen
+          PYTEST_LAST_TEST_FILE: /tmp/boitier-pytest-repro-last-test
+        run: |
+          rm -f /tmp/boitier-pytest-repro-last-test
+          python - <<'PY'
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          destroyed = "tests/test_cli_project_open.py::WindowTests::test_destroyed_window_cancels_timer"
+          cases = (
+              ("default then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_default_title",
+                  destroyed,
+              ), {}),
+              ("deferred then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {}),
+              ("deferred without show then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_WINDOW_SHOW": "1"}),
+              ("deferred with paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "all"}),
+              ("deferred with timeline paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "timeline"}),
+              ("deferred with clip-bin paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "clip-bin"}),
+              ("deferred with preview paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "preview"}),
+              ("deferred with titlebar paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "titlebar"}),
+              ("deferred with custom icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icons"}),
+              ("deferred with rewind icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:rewind"}),
+              ("deferred with play icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:play"}),
+              ("deferred with end icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:end"}),
+              ("deferred with volume icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:volume"}),
+              ("deferred with fullscreen icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:fullscreen"}),
+              ("deferred with minus icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:minus"}),
+              ("deferred with plus icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:plus"}),
+              ("deferred with only rewind icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:rewind"}),
+              ("deferred with only play icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:play"}),
+              ("deferred with only end icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:end"}),
+              ("deferred with only volume icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:volume"}),
+              ("deferred with only fullscreen icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:fullscreen"}),
+              ("deferred with only minus icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:minus"}),
+              ("deferred with only plus icon painting then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "only-icon:plus"}),
+          )
+          marker = Path("/tmp/boitier-pytest-repro-last-test")
+          stage_marker = Path("/tmp/boitier-startup-timer-stage")
+          summaries = []
+          for label, nodes, extra_env in cases:
+              marker.unlink(missing_ok=True)
+              stage_marker.unlink(missing_ok=True)
+              command = [sys.executable, "-X", "faulthandler", "-m", "pytest", "-vv", *nodes]
+              env = os.environ.copy()
+              env.update(extra_env)
+              env["PYTEST_STARTUP_TIMER_STAGE_FILE"] = str(stage_marker)
+              try:
+                  result = subprocess.run(
+                      command, env=env, text=True, stdout=subprocess.PIPE,
+                      stderr=subprocess.STDOUT, timeout=120,
+                  )
+                  status = f"exit {result.returncode}"
+              except subprocess.TimeoutExpired:
+                  status = "timed out after 120 seconds"
+              stage = stage_marker.read_text(encoding="utf-8") if stage_marker.exists() else "test body not reached"
+              summaries.append(f"{label}: {status}; stage {stage}")
+          print("::notice title=Qt crash matrix::" + " || ".join(summaries))
+          PY
+
       - name: Smoke-test every supported export format
         if: matrix.python-version == '3.12'
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONPATH: src
         run: python scripts/smoke-export-formats.py
+
+  downloader-windows:
+    name: Downloader tests on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-test.txt
+            pyproject.toml
+
+      - name: Install test dependencies and project
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-test.txt
+          python -m pip install -e .
+
+      - name: Run downloader and media-import tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONPATH: src
+        run: python -m pytest -q tests/test_downloader.py tests/test_downloader_modes.py tests/test_media_import_paths.py
+
+  windows-preview-build:
+    name: Build downloadable Windows preview
+    if: github.event_name == 'pull_request'
+    needs: [downloader-windows]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Build Setup and portable executables
+        shell: pwsh
+        run: .\build.ps1 -Version 2.6.0
+
+      - name: Smoke-test portable executable
+        shell: pwsh
+        run: |
+          $portable = Get-ChildItem -Path release -Filter '*-Portable.exe' -File | Select-Object -First 1
+          if ($null -eq $portable) { throw 'Portable executable was not produced' }
+          $process = Start-Process -FilePath $portable.FullName -ArgumentList @('--help') -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Portable executable startup check failed with exit $($process.ExitCode)" }
+
+          $versionDir = Join-Path $env:LOCALAPPDATA 'BOITIER\BOITIER VIDEO TOOL\updates'
+          New-Item -ItemType Directory -Path $versionDir -Force | Out-Null
+          $versionFile = Join-Path $versionDir 'startup-health.ok.version'
+          Remove-Item -LiteralPath $versionFile -Force -ErrorAction SilentlyContinue
+          $env:BOITIER_VERSION_FILE = $versionFile
+          $versionCheck = Start-Process -FilePath $portable.FullName -ArgumentList @('--version') -Wait -PassThru
+          Remove-Item Env:BOITIER_VERSION_FILE -ErrorAction SilentlyContinue
+          if ($versionCheck.ExitCode -ne 0) { throw "Portable version check failed with exit $($versionCheck.ExitCode)" }
+          if ((Get-Content -LiteralPath $versionFile -Raw).Trim() -ne '2.6.0') {
+            throw 'Portable executable did not report the expected application version'
+          }
+
+      - name: Upload Windows installer preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-setup-preview-${{ github.event.pull_request.number }}
+          path: release/*-Setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Windows portable preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-portable-preview-${{ github.event.pull_request.number }}
+          path: release/*-Portable.exe
+          if-no-files-found: error
+          retention-days: 7

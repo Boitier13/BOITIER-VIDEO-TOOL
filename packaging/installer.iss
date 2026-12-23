@@ -40,10 +40,10 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"
+Name: "desktopicon"; Description: "Créer un &raccourci sur le Bureau"; GroupDescription: "Raccourcis supplémentaires :"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -54,4 +54,10 @@ Name: "{group}\Uninstall BOITIER VIDEO TOOL"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\BOITIER VIDEO TOOL"; Filename: "{app}\boitier-video-tool.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\boitier-video-tool.exe"; Description: "Launch BOITIER VIDEO TOOL"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\boitier-video-tool.exe"; Description: "Lancer BOITIER VIDEO TOOL"; Flags: nowait postinstall skipifsilent; Check: ShouldLaunchBOITIER
+
+[Code]
+function ShouldLaunchBOITIER: Boolean;
+begin
+  Result := ExpandConstant('{param:BOITIERAUTOUPDATE|0}') <> '1';
+end;
