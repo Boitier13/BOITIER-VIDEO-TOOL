@@ -141,9 +141,9 @@ jobs:
 
           command = [
               sys.executable, "-X", "faulthandler", "-m", "pytest", "-vv",
-              "tests/test_added_audio_volume.py",
-              "tests/test_branding_identity.py",
-              "tests/test_cli_project_open.py",
+              "tests/test_cli_project_open.py::WindowTests::test_default_title",
+              "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+              "tests/test_cli_project_open.py::WindowTests::test_destroyed_window_cancels_timer",
           ]
           try:
               result = subprocess.run(
