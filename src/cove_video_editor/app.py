@@ -69,6 +69,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QProgressBar,
+    QProgressDialog,
     QPushButton,
     QScrollBar,
     QSizeGrip,
@@ -76,6 +77,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QSplitter,
+    QStackedWidget,
     QStatusBar,
     QTextEdit,
     QToolButton,
@@ -87,8 +89,10 @@ from . import __version__
 from . import ffmpeg_utils as ff
 from . import project_io
 from . import theme
+from . import updater
 from .system_open import open_local as _open_local
 from .titlebar import TitleBar, FramelessResizer
+from .settings_page import SettingsPage
 from .clip import (
     DEFAULT_IMAGE_DURATION,
     IMAGE_ASSET_DURATION_CAP,
@@ -115,7 +119,7 @@ from .exporter import (
     start_export,
 )
 from .thumbnails import start_thumbnails, start_waveform
-from .timeline_widget import TimelineWidget
+from .timeline_widget import TRACK_LABEL_WIDTH, TimelineTrackHeader, TimelineWidget
 
 
 # The extension sets are the single source of truth for "media BOITIER can
@@ -142,6 +146,7 @@ FOLDER_IMPORT_WARN_THRESHOLD = 50
 # via the DWM; other platforms fall back to a rounded widget mask. Kept
 # modest so the mask never clips titlebar controls or the resize grip.
 WINDOW_CORNER_RADIUS = 10
+PREVIEW_SEEK_STEPS = 100_000
 # Windows 11 DWM attributes, from dwmapi.h.
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
 DWMWCP_ROUND = 2
@@ -735,6 +740,35 @@ def _paint_icon(btn: QToolButton, kind: str) -> None:
                 pen = QPen(c, 1.8); p.setPen(pen)
                 p.drawLine(int(cx - 5), int(cy), int(cx + 5), int(cy))
                 p.drawLine(int(cx), int(cy - 5), int(cx), int(cy + 5))
+            elif self._which in ("volume", "volume-muted"):
+                p.setPen(QPen(c, 1.5))
+                p.setBrush(Qt.NoBrush)
+                p.drawRect(int(cx - 8), int(cy - 3), 4, 6)
+                p.setBrush(c)
+                p.drawPolygon([
+                    QPoint(int(cx - 4), int(cy - 4)),
+                    QPoint(int(cx + 1), int(cy - 7)),
+                    QPoint(int(cx + 1), int(cy + 7)),
+                    QPoint(int(cx - 4), int(cy + 4)),
+                ])
+                p.setBrush(Qt.NoBrush)
+                if self._which == "volume-muted":
+                    p.drawLine(int(cx + 4), int(cy - 4), int(cx + 9), int(cy + 4))
+                    p.drawLine(int(cx + 9), int(cy - 4), int(cx + 4), int(cy + 4))
+                else:
+                    p.drawArc(QRect(int(cx - 1), int(cy - 7), 13, 14), -55 * 16, 110 * 16)
+            elif self._which in ("fullscreen", "exitfullscreen"):
+                pen = QPen(c, 1.6)
+                p.setPen(pen)
+                inset = 2 if self._which == "fullscreen" else 5
+                edge = 8 if self._which == "fullscreen" else 5
+                # Four right-angle corners; the tighter exit glyph indicates
+                # that the preview can be returned to its window.
+                for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+                    x = int(cx + sx * edge)
+                    y = int(cy + sy * 6)
+                    p.drawLine(x, y, x - sx * (edge - inset), y)
+                    p.drawLine(x, y, x, y - sy * (6 - inset))
             p.end()
 
     renderer = _IconRenderer(btn, kind)
@@ -844,11 +878,13 @@ def available_subtitle_fonts() -> list[str]:
 
 # Dark enough to read as "this is going away" while still leaving the
 # discarded content legible as context.
-_CROP_MATTE_COLOR = QColor(0, 0, 0, 175)
+_CROP_MATTE_COLOR = QColor(theme.CROP_MATTE)
+_CROP_MATTE_COLOR.setAlpha(175)
 # The same accent CropOverlay draws its handles and rect in, so the
 # committed frame and the editable one read as the same object.
-_CROP_ACCENT_COLOR = QColor("#5fb4ff")
-_CROP_PILL_BG_COLOR = QColor(13, 18, 22, 210)
+_CROP_ACCENT_COLOR = QColor(theme.CROP_ACCENT)
+_CROP_PILL_BG_COLOR = QColor(theme.CROP_PILL_BG)
+_CROP_PILL_BG_COLOR.setAlpha(210)
 # Cosmetic: the pen width is in device pixels, so fitInView's scale (which
 # is ~0.33 at 640px for a 1920px source) cannot thin or fatten the line.
 _CROP_BORDER_PEN = QPen(_CROP_ACCENT_COLOR, 1.5)
@@ -936,7 +972,7 @@ class VideoView(QGraphicsView):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setFrameShape(QFrame.NoFrame)
-        self.setStyleSheet("background:#000; border:none;")
+        self.setObjectName("PreviewVideoView")
         self.setAlignment(Qt.AlignCenter)
 
         self.video_item = QGraphicsVideoItem()
@@ -970,6 +1006,10 @@ class VideoView(QGraphicsView):
         # learns what a Clip is, so paint can never resolve the wrong one.
         self._crop_rect: tuple[float, float, float, float] | None = None
         self._crop_label: str = ""
+
+    def drawBackground(self, painter: QPainter, rect: QRectF) -> None:  # noqa: N802
+        """Use the current theme's soft preview matte behind the media."""
+        painter.fillRect(rect, QColor(theme.PREVIEW_BG))
 
     def video_output(self) -> QGraphicsVideoItem:
         return self.video_item
@@ -1242,6 +1282,18 @@ class MainWindow(QMainWindow):
         # starts so the action can never point at a previous run's file.
         self._last_export_output: Path | None = None
         self._download_dialog: DownloadVideoDialog | None = None
+        self._update_mode = updater.detect_distribution_mode()
+        self._update_check_thread: QThread | None = None
+        self._update_check_worker = None
+        self._update_check_automatic = False
+        self._update_download_thread: QThread | None = None
+        self._update_download_worker = None
+        self._update_progress_dialog: QProgressDialog | None = None
+        self._update_timer: QTimer | None = None
+        self._preview_fullscreen_dialog: QDialog | None = None
+        self._preview_fullscreen_crop_overlay_visible = False
+        self._preview_master_volume = 1.0
+        self._preview_muted = False
         # List of added-audio clips on the mix track; each has its own player.
         self._added_audios: list[AddedAudio] = []
         self._added_players: dict[str, QMediaPlayer] = {}
@@ -1303,6 +1355,7 @@ class MainWindow(QMainWindow):
         self._check_ffmpeg()
         self._start_encoder_probe()
         self.setAcceptDrops(True)
+        self._init_auto_updates()
 
     # --- frameless window helpers -------------------------------------
 
@@ -1960,12 +2013,21 @@ class MainWindow(QMainWindow):
         self.titlebar.minimizeRequested.connect(self.showMinimized)
         self.titlebar.maxRestoreRequested.connect(self._toggle_maximize)
         self.titlebar.closeRequested.connect(self.close)
+        self.titlebar.settingsRequested.connect(self._show_settings_page)
+        self.titlebar.themeRequested.connect(self._on_appearance_theme_changed)
         root_vert.addWidget(self.titlebar, 0)
 
-        # --- main content container
+        # The editor stays alive in the stack while settings are open, so the
+        # current project and all transient editing state remain untouched.
+        self.content_stack = QStackedWidget(central)
+        self.content_stack.setObjectName("MainContentStack")
+        root_vert.addWidget(self.content_stack, 1)
+
+        # --- main editor page
         body = QWidget()
         body.setObjectName("CoveBody")
-        root_vert.addWidget(body, 1)
+        self.editor_page = body
+        self.content_stack.addWidget(body)
         root = QVBoxLayout(body)
         root.setContentsMargins(12, 10, 12, 10)
         root.setSpacing(10)
@@ -2011,13 +2073,35 @@ class MainWindow(QMainWindow):
         self.crop_overlay = CropOverlay(self.video_container)
         self.crop_overlay.setVisible(False)
         self.crop_overlay.confirmRequested.connect(self._on_crop_confirm_clicked)
+        self.preview_timecode = QLabel(
+            "00:00:00.000 / 00:00:00.000", self.video_container,
+        )
+        self.preview_timecode.setObjectName("PreviewTimecode")
+        self.preview_timecode.setAlignment(Qt.AlignCenter)
+        self.preview_timecode.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.preview_timecode.adjustSize()
         self.video_container.installEventFilter(self)
         pv_lay.addWidget(self.video_container, stretch=1)
+
+        seek_bar = QFrame(preview_box)
+        seek_bar.setObjectName("PreviewSeekBar")
+        seek_lay = QHBoxLayout(seek_bar)
+        seek_lay.setContentsMargins(10, 0, 10, 0)
+        seek_lay.setSpacing(0)
+        self.preview_seek_slider = QSlider(Qt.Horizontal, seek_bar)
+        self.preview_seek_slider.setObjectName("PreviewSeekSlider")
+        self.preview_seek_slider.setRange(0, PREVIEW_SEEK_STEPS)
+        self.preview_seek_slider.setFixedHeight(18)
+        self.preview_seek_slider.setToolTip("Faire défiler l’aperçu vidéo")
+        self.preview_seek_slider.valueChanged.connect(self._on_preview_seek_moved)
+        self.preview_seek_slider.setEnabled(False)
+        seek_lay.addWidget(self.preview_seek_slider)
+        pv_lay.addWidget(seek_bar)
 
         top_split.addWidget(preview_box)
         top_split.setStretchFactor(0, 0)
         top_split.setStretchFactor(1, 1)
-        top_split.setSizes([300, 1120])
+        top_split.setSizes([405, 1015])
         preview_lay.addWidget(top_split, stretch=1)
 
         # Added-audio mode controls — no UI; we default to "mix with equal
@@ -2078,10 +2162,6 @@ class MainWindow(QMainWindow):
         # bordered box to match the design's "pill" treatment.
         transport_cluster = QFrame()
         transport_cluster.setObjectName("TransportCluster")
-        transport_cluster.setStyleSheet(
-            "QFrame#TransportCluster { background:#0a1013;"
-            f" border:1px solid {theme.BORDER}; border-radius:8px; }}"
-        )
         cluster_lay = QHBoxLayout(transport_cluster)
         cluster_lay.setContentsMargins(3, 3, 3, 3)
         cluster_lay.setSpacing(2)
@@ -2116,9 +2196,9 @@ class MainWindow(QMainWindow):
 
         # Thin divider
         divider = QFrame()
+        divider.setObjectName("ThemeDivider")
         divider.setFixedWidth(1)
         divider.setFixedHeight(22)
-        divider.setStyleSheet(f"background:{theme.BORDER};")
         transport.addWidget(divider)
 
         # Project actions. The window is frameless and has no menu bar, so
@@ -2134,6 +2214,19 @@ class MainWindow(QMainWindow):
             "Enregistrer le projet\tCtrl+S", self._on_save_project)
         self.project_save_as_act = self.project_menu.addAction(
             "Enregistrer le projet sous…\tCtrl+Maj+S", self._on_save_project_as)
+        self.project_menu.addSeparator()
+        self.update_action = self.project_menu.addAction(
+            "Rechercher des mises à jour…", self._check_updates_manually,
+        )
+        self.update_action.setEnabled(self._update_mode in ("installed", "portable"))
+        if self._update_mode == "development":
+            self.update_action.setToolTip(
+                "Les mises à jour sont désactivées dans la version de développement."
+            )
+        elif self._update_mode == "unsupported":
+            self.update_action.setToolTip(
+                "La mise à jour automatique est disponible dans les builds Windows installés ou portables."
+            )
         self.project_btn.setMenu(self.project_menu)
 
         self.split_btn = QPushButton("Scinder")
@@ -2148,11 +2241,19 @@ class MainWindow(QMainWindow):
         self.merge_btn.clicked.connect(self._on_merge_button_clicked)
         self.delete_clip_btn = QPushButton("Supprimer le clip")
         self.delete_clip_btn.clicked.connect(self._delete_selected_clip)
-        self.download_video_btn = QPushButton("Télécharger une vidéo")
-        self.download_video_btn.setToolTip(
-            "Télécharger une vidéo depuis une URL et l’ajouter à la tête de lecture"
+        self.download_media_btn = QPushButton("Télécharger une vidéo")
+        self.download_media_btn.setToolTip(
+            "Télécharger une vidéo ou un audio dans le dossier choisi, "
+            "sans l’ajouter au projet"
         )
-        self.download_video_btn.clicked.connect(self._on_download_video_clicked)
+        self.download_media_btn.clicked.connect(self._on_download_media_clicked)
+        self.add_media_btn = QPushButton("+ Ajouter média")
+        self.add_media_btn.setObjectName("AddMediaButton")
+        self.add_media_btn.setToolTip(
+            "Importer des vidéos, fichiers audio, images ou sous-titres "
+            "dans l’onglet actuellement sélectionné"
+        )
+        self.add_media_btn.clicked.connect(self._on_add_media_clicked)
         self.crop_btn = QPushButton("Recadrer")
         self.crop_btn.setCheckable(True)
         self.crop_btn.toggled.connect(self._on_crop_toggled)
@@ -2186,21 +2287,50 @@ class MainWindow(QMainWindow):
         self.range_label = QLabel("—")
         self.range_label.setObjectName("RangeLabel")
 
-        transport.addWidget(self.project_btn)
-        transport.addSpacing(4)
-        transport.addWidget(self.split_btn)
-        transport.addWidget(self.merge_btn)
-        transport.addWidget(self.delete_clip_btn)
-        transport.addWidget(self.download_video_btn)
-        transport.addSpacing(4)
-        transport.addWidget(self.crop_btn)
-        transport.addWidget(self.crop_aspect_combo)
-        transport.addWidget(self.crop_fit_btn)
-        transport.addWidget(self.crop_reset_btn)
-        transport.addWidget(self.crop_confirm_btn)
+        self.volume_btn = _make_transport_btn("volume", "Couper le son de l’aperçu")
+        self.volume_btn.setObjectName("VolumeButton")
+        self.volume_btn.setCheckable(True)
+        self.volume_btn.setChecked(self.audio.isMuted())
+        self.volume_btn.toggled.connect(self._on_preview_mute_toggled)
+        self.volume_slider = QSlider(Qt.Horizontal)
+        self.volume_slider.setObjectName("PreviewVolumeSlider")
+        self.volume_slider.setRange(0, 100)
+        self.volume_slider.setFixedWidth(84)
+        self.volume_slider.setValue(100)
+        self.volume_slider.setToolTip("Volume général de l’aperçu")
+        self.volume_slider.valueChanged.connect(self._on_preview_volume_changed)
+        self.preview_fullscreen_btn = _make_transport_btn(
+            "fullscreen", "Afficher l’aperçu en plein écran",
+        )
+        self.preview_fullscreen_btn.setObjectName("CtrlBtn")
+        self.preview_fullscreen_btn.clicked.connect(self._toggle_preview_fullscreen)
+
         transport.addStretch(1)
-        transport.addWidget(self.range_label)
-        preview_lay.addWidget(transport_bar)
+        transport.addWidget(self.volume_btn)
+        transport.addWidget(self.volume_slider)
+        transport.addWidget(self.preview_fullscreen_btn)
+        pv_lay.addWidget(transport_bar)
+
+        editor_tools_bar = QFrame()
+        editor_tools_bar.setObjectName("EditorToolsBar")
+        editor_tools = QHBoxLayout(editor_tools_bar)
+        editor_tools.setContentsMargins(10, 6, 10, 6)
+        editor_tools.setSpacing(6)
+        editor_tools.addWidget(self.project_btn)
+        editor_tools.addSpacing(2)
+        editor_tools.addWidget(self.split_btn)
+        editor_tools.addWidget(self.merge_btn)
+        editor_tools.addWidget(self.delete_clip_btn)
+        editor_tools.addWidget(self.download_media_btn)
+        editor_tools.addWidget(self.crop_btn)
+        editor_tools.addWidget(self.crop_aspect_combo)
+        editor_tools.addWidget(self.crop_fit_btn)
+        editor_tools.addWidget(self.crop_reset_btn)
+        editor_tools.addWidget(self.crop_confirm_btn)
+        editor_tools.addWidget(self.add_media_btn)
+        editor_tools.addStretch(1)
+        editor_tools.addWidget(self.range_label)
+        preview_lay.addWidget(editor_tools_bar)
         main_split.addWidget(preview_panel)
 
         timeline_panel = QWidget()
@@ -2239,7 +2369,16 @@ class MainWindow(QMainWindow):
         self.timeline.clipAudioRemoveRequested.connect(self._on_clip_audio_remove_requested)
         self.timeline.scrollRangeChanged.connect(self._on_timeline_scroll_range)
         self.timeline.scrollValueChanged.connect(self._on_timeline_scroll_value)
-        timeline_lay.addWidget(self.timeline, stretch=1)
+
+        timeline_row = QWidget(timeline_panel)
+        timeline_row.setObjectName("TimelineRow")
+        timeline_row_lay = QHBoxLayout(timeline_row)
+        timeline_row_lay.setContentsMargins(0, 0, 0, 0)
+        timeline_row_lay.setSpacing(0)
+        self.timeline_track_header = TimelineTrackHeader(self.timeline, timeline_row)
+        timeline_row_lay.addWidget(self.timeline_track_header)
+        timeline_row_lay.addWidget(self.timeline, stretch=1)
+        timeline_lay.addWidget(timeline_row, stretch=1)
 
         # Scrollbar + VideoPad-style zoom bar share one row. Scrollbar
         # stretches; the zoom cluster sits on the right with a fixed width.
@@ -2248,6 +2387,12 @@ class MainWindow(QMainWindow):
         sb_row = QHBoxLayout(sb_bar)
         sb_row.setContentsMargins(12, 7, 12, 7)
         sb_row.setSpacing(8)
+        zoom_gutter = QWidget(sb_bar)
+        zoom_gutter.setObjectName("TimelineZoomGutter")
+        zoom_gutter.setFixedWidth(max(0, TRACK_LABEL_WIDTH - 12))
+        zoom_gutter.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+        zoom_gutter.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        sb_row.addWidget(zoom_gutter)
         self.timeline_scrollbar = QScrollBar(Qt.Horizontal)
         self.timeline_scrollbar.setRange(0, 0)
         self.timeline_scrollbar.setMinimumWidth(120)
@@ -2399,7 +2544,7 @@ class MainWindow(QMainWindow):
         main_split.addWidget(timeline_panel)
         main_split.setStretchFactor(0, 3)
         main_split.setStretchFactor(1, 1)
-        main_split.setSizes([520, 260])
+        main_split.setSizes([490, 320])
 
         self.status = QStatusBar()
         self.setStatusBar(self.status)
@@ -2407,6 +2552,50 @@ class MainWindow(QMainWindow):
             "Déposez des vidéos, fichiers audio, images ou sous-titres dans "
             "le panneau Médias.", 10000,
         )
+
+        self.settings_page = SettingsPage(
+            version=__version__, update_mode=self._update_mode, parent=self.content_stack,
+        )
+        self.settings_page.backRequested.connect(self._show_editor_page)
+        self.settings_page.updateCheckRequested.connect(self._check_updates_manually)
+        self.settings_page.appearanceChanged.connect(self._on_appearance_theme_changed)
+        self.content_stack.addWidget(self.settings_page)
+        self.content_stack.setCurrentWidget(self.editor_page)
+
+    def _on_appearance_theme_changed(self, mode: str) -> None:
+        """Save and apply the user's appearance choice without rebuilding the edit session."""
+        selected = theme.normalize_theme_mode(mode)
+        titlebar = getattr(self, "titlebar", None)
+        settings_page = getattr(self, "settings_page", None)
+        if selected == theme.current_theme_mode():
+            if titlebar is not None:
+                titlebar.set_theme_mode(selected)
+            if settings_page is not None:
+                settings_page.set_theme_mode(selected)
+            return
+        theme.save_theme_preference(selected)
+        application = QApplication.instance()
+        if application is not None:
+            theme.apply_theme(application, selected)
+        if titlebar is not None:
+            titlebar.set_theme_mode(selected)
+        if settings_page is not None:
+            settings_page.set_theme_mode(selected)
+        clip_bin = getattr(self, "clip_bin", None)
+        if clip_bin is not None:
+            clip_bin.refresh_theme()
+        if getattr(self, "_chrome_applied", False):
+            self._apply_windows_chrome()
+        label = "clair" if selected == theme.LIGHT_THEME else "sombre"
+        self.status.showMessage(f"Thème {label} appliqué et mémorisé.", 5000)
+
+    def _show_settings_page(self) -> None:
+        self.content_stack.setCurrentWidget(self.settings_page)
+        self.status.showMessage("Paramètres de BOITIER VIDEO TOOL.", 5000)
+
+    def _show_editor_page(self) -> None:
+        self.content_stack.setCurrentWidget(self.editor_page)
+        self.status.showMessage("Retour à l’éditeur.", 5000)
 
     # --- drag & drop into the whole window ---------------------------
 
@@ -2444,18 +2633,250 @@ class MainWindow(QMainWindow):
                 self._append_added_audio(p)
             event.acceptProposedAction()
 
+    def _position_preview_timecode(self) -> None:
+        label = getattr(self, "preview_timecode", None)
+        container = getattr(self, "video_container", None)
+        if label is None or container is None:
+            return
+        rect = container.rect()
+        label.adjustSize()
+        label.move(
+            max(8, rect.width() - label.width() - 10),
+            max(8, rect.height() - label.height() - 10),
+        )
+        label.raise_()
+
     def eventFilter(self, obj, event) -> bool:  # noqa: ANN001
         et = event.type()
         if getattr(self, "video_container", None) is obj and et == QEvent.Resize:
             r = self.video_container.rect()
-            self.video_view.setGeometry(r)
-            self.crop_overlay.setGeometry(r)
-            self.crop_overlay.raise_()
+            if self.video_view.parentWidget() is self.video_container:
+                self.video_view.setGeometry(r)
+                self.crop_overlay.setGeometry(r)
+                self.crop_overlay.raise_()
+            self._position_preview_timecode()
         return super().eventFilter(obj, event)
 
-    # --- video download ------------------------------------------------
+    # --- automatic updates --------------------------------------------
 
-    def _on_download_video_clicked(self) -> None:
+    def _init_auto_updates(self) -> None:
+        if self._update_mode == "development":
+            updater.write_update_log("idle", reason="development-mode")
+            return
+        if self._update_mode not in ("installed", "portable"):
+            updater.write_update_log("idle", reason="unsupported-platform")
+            return
+        updater.write_update_log("idle", mode=self._update_mode)
+        self._update_timer = QTimer(self)
+        self._update_timer.setSingleShot(True)
+        self._update_timer.timeout.connect(self._check_updates_automatically)
+        self._update_timer.start(12_000)
+
+    def _schedule_next_update_check(self) -> None:
+        if self._update_timer is not None and self._update_mode in ("installed", "portable"):
+            self._update_timer.start(24 * 60 * 60 * 1000)
+
+    def _check_updates_manually(self) -> None:
+        self._begin_update_check(automatic=False)
+
+    def _check_updates_automatically(self) -> None:
+        self._begin_update_check(automatic=True)
+
+    def _begin_update_check(self, *, automatic: bool) -> None:
+        if self._update_mode not in ("installed", "portable"):
+            updater.write_update_log(
+                "idle", reason=("development-mode" if self._update_mode == "development"
+                                 else "unsupported-platform"),
+            )
+            if not automatic:
+                _show_information(
+                    self, "Mises à jour",
+                    "Les mises à jour sont disponibles dans les versions Windows installées ou portables.",
+                )
+            return
+        if self._update_download_thread is not None:
+            if not automatic:
+                self.status.showMessage("Le téléchargement de la mise à jour est déjà en cours.", 5000)
+            return
+        if self._update_check_thread is not None:
+            if not automatic:
+                self.status.showMessage("La vérification des mises à jour est déjà en cours.", 5000)
+            return
+
+        self._update_check_automatic = automatic
+        self.status.showMessage("Vérification des mises à jour…", 0)
+        thread = QThread()
+        worker = updater.UpdateCheckWorker(__version__, self._update_mode)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.available.connect(self._on_update_available, Qt.QueuedConnection)
+        worker.upToDate.connect(self._on_updates_current, Qt.QueuedConnection)
+        worker.noPublishedRelease.connect(self._on_no_published_release, Qt.QueuedConnection)
+        worker.failed.connect(self._on_update_check_failed, Qt.QueuedConnection)
+        worker.finished.connect(thread.quit, Qt.QueuedConnection)
+        thread.finished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+        thread.finished.connect(self._update_check_thread_finished)
+        self._update_check_thread = thread
+        self._update_check_worker = worker
+        thread.start()
+
+    def _on_updates_current(self) -> None:
+        self.status.showMessage(f"BOITIER VIDEO TOOL v{__version__} est à jour.", 8000)
+        if not self._update_check_automatic:
+            _show_information(
+                self, "Aucune mise à jour", "Vous utilisez déjà la dernière version."
+            )
+        self._schedule_next_update_check()
+
+    def _on_no_published_release(self) -> None:
+        self.status.showMessage("Aucune version publiée n’est disponible pour le moment.", 8000)
+        if not self._update_check_automatic:
+            _show_information(
+                self,
+                "Aucune mise à jour publiée",
+                "Aucune release stable n’est publiée pour le moment. "
+                "Cette version de prévisualisation ne peut pas encore télécharger de mise à jour.",
+            )
+        self._schedule_next_update_check()
+
+    def _on_update_check_failed(self) -> None:
+        self.status.showMessage("Impossible de vérifier les mises à jour. Réessayez plus tard.", 8000)
+        if not self._update_check_automatic:
+            _show_warning(
+                self, "Vérification impossible",
+                "La connexion aux mises à jour a échoué. Vérifiez votre connexion Internet puis réessayez.",
+            )
+        self._schedule_next_update_check()
+
+    def _on_update_available(self, info: updater.UpdateInfo) -> None:
+        self.status.showMessage(f"La version {info.version} est disponible.", 0)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Information)
+        box.setWindowTitle("Mise à jour disponible")
+        box.setText(
+            f"La version {info.version} de BOITIER VIDEO TOOL est disponible.\n\n"
+            "Voulez-vous la télécharger en arrière-plan ?"
+        )
+        download_button = box.addButton("Télécharger", QMessageBox.AcceptRole)
+        box.addButton("Plus tard", QMessageBox.RejectRole)
+        box.setDefaultButton(download_button)
+        box.exec()
+        if box.clickedButton() is download_button:
+            self._start_update_download(info)
+        else:
+            updater.write_update_log("idle", reason="deferred", version=info.version, mode=info.mode)
+            self.status.showMessage("Mise à jour reportée.", 8000)
+        self._schedule_next_update_check()
+
+    def _update_check_thread_finished(self) -> None:
+        self._update_check_thread = None
+        self._update_check_worker = None
+
+    def _start_update_download(self, info: updater.UpdateInfo) -> None:
+        if self._update_download_thread is not None:
+            return
+        progress = QProgressDialog(
+            f"Téléchargement de la mise à jour {info.version}…", "Annuler", 0, 100, self,
+        )
+        progress.setWindowTitle("Téléchargement de la mise à jour")
+        progress.setWindowModality(Qt.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        progress.setValue(0)
+        progress.show()
+        thread = QThread()
+        worker = updater.UpdateDownloadWorker(info)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.progress.connect(progress.setValue, Qt.QueuedConnection)
+        worker.downloaded.connect(
+            lambda path, release=info: self._on_update_downloaded(release, Path(path)),
+            Qt.QueuedConnection,
+        )
+        worker.failed.connect(self._on_update_download_failed, Qt.QueuedConnection)
+        worker.cancelled.connect(self._on_update_download_cancelled, Qt.QueuedConnection)
+        # The worker's QThread is inside run(); a queued slot would not be
+        # serviced until it returns. cancel() only sets a thread-safe Event,
+        # so invoke it directly from the GUI thread.
+        progress.canceled.connect(worker.cancel, Qt.DirectConnection)
+        worker.finished.connect(thread.quit, Qt.QueuedConnection)
+        thread.finished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+        thread.finished.connect(self._update_download_thread_finished)
+        self._update_progress_dialog = progress
+        self._update_download_thread = thread
+        self._update_download_worker = worker
+        thread.start()
+
+    def _close_update_progress_dialog(self) -> None:
+        if self._update_progress_dialog is not None:
+            self._update_progress_dialog.close()
+            self._update_progress_dialog.deleteLater()
+            self._update_progress_dialog = None
+
+    def _on_update_downloaded(self, info: updater.UpdateInfo, package: Path) -> None:
+        self._close_update_progress_dialog()
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Information)
+        box.setWindowTitle("Mise à jour prête")
+        box.setText(
+            f"La version {info.version} a été téléchargée et vérifiée.\n\n"
+            "L’application va se fermer, lancer l’installateur ou remplacer l’exécutable portable, puis redémarrer. "
+            "L’ancienne version sera conservée jusqu’au démarrage réussi de la nouvelle.\n\n"
+            "Installer et redémarrer maintenant ?"
+        )
+        install_button = box.addButton("Installer et redémarrer", QMessageBox.AcceptRole)
+        box.addButton("Plus tard", QMessageBox.RejectRole)
+        box.setDefaultButton(install_button)
+        box.exec()
+        if box.clickedButton() is install_button:
+            self._apply_update(info, package)
+        else:
+            updater.write_update_log("idle", reason="deferred", version=info.version, mode=info.mode)
+            self.status.showMessage("Mise à jour téléchargée; installation reportée.", 8000)
+
+    def _apply_update(self, info: updater.UpdateInfo, package: Path) -> None:
+        executable = Path(sys.executable).resolve()
+        app_dir = executable.parent
+        elevate = info.mode == "installed" and not updater.can_write_directory(app_dir.parent)
+        try:
+            updater.launch_windows_update_helper(
+                info, package, executable, parent_pid=os.getpid(), elevate=elevate,
+            )
+        except updater.UpdateError:
+            updater.write_update_log(
+                "idle", reason="launch-failed", version=info.version, mode=info.mode,
+            )
+            _show_warning(
+                self, "Mise à jour impossible",
+                "La mise à jour n’a pas pu démarrer. L’application actuelle n’a pas été remplacée.",
+            )
+            return
+        self.status.showMessage("Préparation de la mise à jour… L’application va se fermer.", 0)
+        QTimer.singleShot(500, self.close)
+
+    def _on_update_download_failed(self) -> None:
+        self._close_update_progress_dialog()
+        self.status.showMessage("Le téléchargement de la mise à jour a échoué.", 8000)
+        _show_warning(
+            self, "Téléchargement impossible",
+            "La mise à jour n’a pas été téléchargée ou sa vérification a échoué. "
+            "La version actuelle n’a pas été modifiée.",
+        )
+
+    def _on_update_download_cancelled(self) -> None:
+        self._close_update_progress_dialog()
+        self.status.showMessage("Téléchargement de la mise à jour annulé.", 6000)
+
+    def _update_download_thread_finished(self) -> None:
+        self._update_download_thread = None
+        self._update_download_worker = None
+
+    # --- media download ------------------------------------------------
+
+    def _on_download_media_clicked(self) -> None:
         existing = self._download_dialog
         if existing is not None and existing.isVisible():
             existing.raise_()
@@ -2472,7 +2893,7 @@ class MainWindow(QMainWindow):
 
         dlg = DownloadVideoDialog(self, ffmpeg_path=ffmpeg_path,
                                   settings=QSettings(SETTINGS_ORG, SETTINGS_APP))
-        dlg.downloadFinished.connect(self._on_download_video_finished)
+        dlg.downloadFinished.connect(self._on_download_media_finished)
 
         def _clear_dialog(_result: int) -> None:
             if self._download_dialog is dlg:
@@ -2484,21 +2905,13 @@ class MainWindow(QMainWindow):
         dlg.raise_()
         dlg.activateWindow()
 
-    def _on_download_video_finished(self, path: Path) -> None:
-        insert_t = self.timeline.playhead()
-        existing = next((a for a in self._assets.values() if a.path == path), None)
-        if existing is None:
-            self._import_paths([path], append_to_timeline=False)
-            existing = next((a for a in self._assets.values() if a.path == path), None)
-        if existing is None or existing.kind != "video":
-            _show_warning(
-                self,
-                "Échec de l’importation",
-                f"Le fichier téléchargé n’a pas pu être importé : {path.name}",
-            )
-            return
-        self._insert_clip_at(existing.id, insert_t)
-        self.status.showMessage(f"Téléchargé et ajouté : {path.name}.", 6000)
+    def _on_download_media_finished(self, path: Path) -> None:
+        """Confirm the local download without importing it into the project."""
+        self.status.showMessage(
+            f"Téléchargement terminé — {path.name} enregistré dans {path.parent} "
+            "(non importé dans le projet).",
+            12000,
+        )
 
     # --- importing ----------------------------------------------------
 
@@ -2872,6 +3285,13 @@ class MainWindow(QMainWindow):
         # selected files would claim imports that did not happen. The clip
         # bin filling in is the feedback, same as a drop.
         self._import_paths(files, append_to_timeline=False)
+
+    def _on_add_media_clicked(self) -> None:
+        """Reuse the selected media tab's normal multi-file import path."""
+        kinds = ("video", "audio", "image", "sub")
+        index = self.clip_bin.tabs.currentIndex()
+        kind = kinds[index] if 0 <= index < len(kinds) else "video"
+        self._on_browse_requested(kind)
 
     def _on_asset_delete_requested(self, asset_id: str) -> None:
         asset = self._assets.get(asset_id)
@@ -3697,6 +4117,55 @@ class MainWindow(QMainWindow):
 
     # --- player -------------------------------------------------------
 
+    def _on_preview_volume_changed(self, value: int) -> None:
+        self._preview_master_volume = max(0.0, min(1.0, int(value) / 100.0))
+        self._update_audio_volumes()
+
+    def _on_preview_mute_toggled(self, muted: bool) -> None:
+        self._preview_muted = bool(muted)
+        self._update_audio_volumes()
+        _swap_btn_icon(self.volume_btn, "volume-muted" if muted else "volume")
+        self.volume_btn.setToolTip(
+            "Activer le son de l’aperçu" if muted else "Couper le son de l’aperçu"
+        )
+
+    def _toggle_preview_fullscreen(self) -> None:
+        if self._preview_fullscreen_dialog is not None:
+            self._preview_fullscreen_dialog.reject()
+            return
+        dialog = QDialog(self, Qt.Dialog | Qt.FramelessWindowHint)
+        dialog.setObjectName("PreviewFullscreenDialog")
+        dialog.setWindowTitle("Aperçu vidéo — plein écran")
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self._preview_fullscreen_crop_overlay_visible = self.crop_overlay.isVisible()
+        self.crop_overlay.hide()
+        self.video_view.setParent(dialog)
+        layout.addWidget(self.video_view)
+        self._preview_fullscreen_dialog = dialog
+        dialog.finished.connect(self._restore_preview_fullscreen)
+        _swap_btn_icon(self.preview_fullscreen_btn, "exitfullscreen")
+        self.preview_fullscreen_btn.setToolTip("Quitter le plein écran (Échap)")
+        dialog.showFullScreen()
+        dialog.activateWindow()
+
+    def _restore_preview_fullscreen(self, _result: int = 0) -> None:
+        dialog = self._preview_fullscreen_dialog
+        self._preview_fullscreen_dialog = None
+        if self.video_view.parentWidget() is dialog:
+            self.video_view.setParent(self.video_container)
+            self.video_view.setGeometry(self.video_container.rect())
+            self.video_view.show()
+        self.crop_overlay.setGeometry(self.video_container.rect())
+        self.crop_overlay.setVisible(self._preview_fullscreen_crop_overlay_visible)
+        self.crop_overlay.raise_()
+        self._position_preview_timecode()
+        _swap_btn_icon(self.preview_fullscreen_btn, "fullscreen")
+        self.preview_fullscreen_btn.setToolTip("Afficher l’aperçu en plein écran")
+        if dialog is not None:
+            dialog.deleteLater()
+
     def _toggle_play(self) -> None:
         if self._play_timer.isActive():
             self._play_timer.stop()
@@ -3840,9 +4309,13 @@ class MainWindow(QMainWindow):
         )
         has_added = bool(self._added_audios)
         clip_gain = clip.audio_volume if clip is not None else 1.0
-        default_clip_vol = 0.0 if clip_muted else max(0.0, min(1.0, 0.7 * clip_gain))
-        added_gain = max(0.0, min(1.0, self.audio_gain.value()))
-        orig_vol = max(0.0, min(1.0, self.orig_gain.value() * clip_gain))
+        master = max(0.0, min(1.0, self._preview_master_volume))
+        default_clip_vol = (
+            0.0 if clip_muted
+            else max(0.0, min(1.0, 0.7 * clip_gain * master))
+        )
+        added_gain = max(0.0, min(1.0, self.audio_gain.value() * master))
+        orig_vol = max(0.0, min(1.0, self.orig_gain.value() * clip_gain * master))
 
         if not has_added:
             if unlinked:
@@ -3853,6 +4326,7 @@ class MainWindow(QMainWindow):
                 self.clip_audio_output.setVolume(0.0)
             for out in self._added_outputs.values():
                 out.setVolume(0.0)
+            self._apply_preview_mute_state()
             return
 
         if self.audio_replace_cb.isChecked() or clip_muted:
@@ -3875,6 +4349,14 @@ class MainWindow(QMainWindow):
         for aid, out in self._added_outputs.items():
             item_vol = item_volumes.get(aid, 1.0)
             out.setVolume(max(0.0, min(1.0, added_gain * item_vol)))
+        self._apply_preview_mute_state()
+
+    def _apply_preview_mute_state(self) -> None:
+        muted = bool(self._preview_muted)
+        for output in (
+            self.audio, self.clip_audio_output, *self._added_outputs.values(),
+        ):
+            output.setMuted(muted)
 
     _SYNC_DRIFT_MS = 200
 
@@ -4034,16 +4516,46 @@ class MainWindow(QMainWindow):
         count = len(self._clips)
         noun = "clip" if count == 1 else "clips"
         self.range_label.setText(f"Séquence : {_fmt(total)}  •  {count} {noun}")
+        self._update_preview_time_display()
 
     def _update_timecode_display(self) -> None:
-        """Refresh the timecode box from the timeline's playhead. Skipped
-        when the user has focus in the edit — we don't want to overwrite
-        what they're typing."""
-        if self.timecode_edit.hasFocus():
+        """Refresh the playhead readouts without replacing text being edited."""
+        if not self.timecode_edit.hasFocus():
+            text = _format_timecode(self.timeline.playhead())
+            if self.timecode_edit.text() != text:
+                self.timecode_edit.setText(text)
+        self._update_preview_time_display()
+
+    def _on_preview_seek_moved(self, value: int) -> None:
+        total = self._total_playback_length()
+        if total <= 0:
             return
-        text = _format_timecode(self.timeline.playhead())
-        if self.timecode_edit.text() != text:
-            self.timecode_edit.setText(text)
+        self.timeline.set_playhead(total * value / PREVIEW_SEEK_STEPS)
+
+    def _update_preview_time_display(self) -> None:
+        """Keep the preview overlay and scrubber synchronized with the timeline."""
+        if not hasattr(self, "timeline"):
+            return
+        total = self._total_playback_length()
+        current = max(0.0, self.timeline.playhead())
+        if total > 0:
+            current = min(current, total)
+        text = (
+            f"{_format_preview_timecode(current)} / "
+            f"{_format_preview_timecode(total)}"
+        )
+        label = getattr(self, "preview_timecode", None)
+        if label is not None and label.text() != text:
+            label.setText(text)
+            label.adjustSize()
+            self._position_preview_timecode()
+        slider = getattr(self, "preview_seek_slider", None)
+        if slider is not None:
+            slider.blockSignals(True)
+            slider.setEnabled(total > 0)
+            value = int(round(current / total * PREVIEW_SEEK_STEPS)) if total > 0 else 0
+            slider.setValue(max(0, min(PREVIEW_SEEK_STEPS, value)))
+            slider.blockSignals(False)
 
     def _on_timecode_edited(self) -> None:
         parsed = _parse_timecode(self.timecode_edit.text())
@@ -4484,6 +4996,7 @@ class MainWindow(QMainWindow):
         player = QMediaPlayer(self)
         output = QAudioOutput(self)
         output.setVolume(0.0)
+        output.setMuted(self._preview_muted)
         player.setAudioOutput(output)
         player.setSource(QUrl.fromLocalFile(str(audio.path)))
         self._added_players[audio.id] = player
@@ -4579,6 +5092,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_added_audio_display(self) -> None:
         self.timeline.set_added_audios(self._added_audios)
+        self._update_preview_time_display()
 
     def _kick_off_added_waveform(self, audio_id: str, path: Path) -> None:
         # Cancel any stale worker for this id first (shouldn't usually exist).
@@ -5129,6 +5643,22 @@ class MainWindow(QMainWindow):
         if self._download_dialog is not None:
             self._download_dialog.cancel_and_wait()
             self._download_dialog.close()
+        if self._update_timer is not None:
+            self._update_timer.stop()
+        self._close_update_progress_dialog()
+        for thread, worker in (
+            (self._update_check_thread, self._update_check_worker),
+            (self._update_download_thread, self._update_download_worker),
+        ):
+            if worker is not None:
+                try:
+                    worker.cancel()
+                except Exception:  # noqa: BLE001
+                    pass
+            if thread is not None and thread.isRunning():
+                thread.quit()
+                if not thread.wait(_CLOSE_JOIN_MS):
+                    _survive_media_thread(thread, worker)
         # Every media thread goes through the same rule: joined if it will
         # join, still owned if it will not. Dropping one that is still
         # running - which is what ignoring `wait()`'s result did - lets Qt
@@ -5224,6 +5754,14 @@ def _fmt(seconds: float) -> str:
     return f"{m:02d}:{s:05.2f}"
 
 
+def _format_preview_timecode(seconds: float) -> str:
+    """Compact ``MM:SS.mmm`` readout used on top of the preview image."""
+    milliseconds = max(0, int(round(seconds * 1000)))
+    minutes, remainder = divmod(milliseconds, 60_000)
+    whole_seconds, millis = divmod(remainder, 1000)
+    return f"{minutes:02d}:{whole_seconds:02d}.{millis:03d}"
+
+
 def _format_timecode(seconds: float) -> str:
     """Render a playhead time as ``H:MM:SS.mmm`` — VideoPad's readout format."""
     seconds = max(0.0, seconds)
@@ -5278,7 +5816,7 @@ class ClipPropertiesDialog(QDialog):
         lay = QVBoxLayout(self)
         header = QLabel(
             f"<b>{clip.path.name}</b><br>"
-            f"<span style='color:#9aa0ad'>{clip.asset.width}×{clip.asset.height}"
+            f"<span style='color:{theme.TEXT_2}'>{clip.asset.width}×{clip.asset.height}"
             f"  •  source {_fmt(clip.asset.duration)}</span>"
         )
         header.setTextFormat(Qt.RichText)
@@ -5424,7 +5962,7 @@ class SubtitleStyleDialog(QDialog):
             "Le style est prévisualisé en direct. Parcourez la chronologie jusqu’à "
             "une réplique pour voir le résultat."
         )
-        hint.setStyleSheet("color:#9aa0ad; font-size:11px;")
+        hint.setObjectName("SubtitleDialogHint")
         hint.setWordWrap(True)
         lay.addWidget(hint)
 
@@ -5478,7 +6016,7 @@ class SubtitleStyleDialog(QDialog):
         btn.setText(color_hex)
         btn.setStyleSheet(
             f"QPushButton {{ background:{color_hex}; color:{_contrast_text(color_hex)};"
-            f" border:1px solid #39404d; border-radius:4px; padding:4px 10px; }}"
+            f" border:1px solid {theme.BORDER}; border-radius:4px; padding:4px 10px; }}"
         )
 
     def accept(self) -> None:
@@ -5509,7 +6047,7 @@ class SubtitleSyncDialog(QDialog):
             "se déplace en direct. « Valider » conserve le décalage; « Annuler » l’annule."
         )
         blurb.setWordWrap(True)
-        blurb.setStyleSheet("color:#cfd0d4;")
+        blurb.setObjectName("SubtitleDialogBlurb")
         lay.addWidget(blurb)
 
         form = QFormLayout()
@@ -5535,7 +6073,7 @@ class SubtitleSyncDialog(QDialog):
             "Appuyez sur Espace dans la fenêtre principale pour lancer ou "
             "mettre en pause la lecture sans fermer cette boîte de dialogue."
         )
-        hint.setStyleSheet("color:#9aa0ad; font-size:11px;")
+        hint.setObjectName("SubtitleDialogHint")
         lay.addWidget(hint)
 
         row = QHBoxLayout()
