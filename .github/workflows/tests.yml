@@ -171,8 +171,9 @@ jobs:
                   lines = raw.decode("utf-8", errors="replace").splitlines() if isinstance(raw, bytes) else raw.splitlines()
                   status = "timed out after 120 seconds"
               last_test = marker.read_text(encoding="utf-8") if marker.exists() else "no test started"
+              stage = stage_marker.read_text(encoding="utf-8") if stage_marker.exists() else "test body not reached"
               tail = " | ".join(line.encode("unicode_escape").decode("ascii") for line in lines[-12:])
-              print(f"::notice title=Qt crash pair::{label}: {status}; last test {last_test}; {tail or 'no captured output'}")
+              print(f"::notice title=Qt crash pair::{label}: {status}; last test {last_test}; stage {stage}; {tail or 'no captured output'}")
           PY
 
       - name: Smoke-test every supported export format
