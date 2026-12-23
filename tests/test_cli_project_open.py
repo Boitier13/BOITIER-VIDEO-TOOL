@@ -650,12 +650,24 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(snapshot(path), before)
 
     def test_destroyed_window_cancels_timer(self):
+        stage_file = os.environ.get("PYTEST_STARTUP_TIMER_STAGE_FILE")
+
+        def mark_stage(name):
+            if stage_file:
+                Path(stage_file).write_text(name, encoding="utf-8")
+
+        mark_stage("before-window-create")
         w = self.win()
+        mark_stage("window-created")
         with patch.object(MainWindow, "_open_project_path") as spy:
             w.open_startup_project(self.tmp / "x.coveproj")
+            mark_stage("timer-started")
             shiboken6.delete(w)
+            mark_stage("window-deleted")
             QApplication.processEvents()
+            mark_stage("events-processed")
             spy.assert_not_called()
+            mark_stage("test-body-finished")
 
     def test_startup_timer_owned_single_shot_and_deleted_after_firing(self):
         w = self.win()

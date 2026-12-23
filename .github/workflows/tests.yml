@@ -151,12 +151,16 @@ jobs:
               )),
           )
           marker = Path("/tmp/boitier-pytest-repro-last-test")
+          stage_marker = Path("/tmp/boitier-startup-timer-stage")
           for label, nodes in cases:
               marker.unlink(missing_ok=True)
+              stage_marker.unlink(missing_ok=True)
               command = [sys.executable, "-X", "faulthandler", "-m", "pytest", "-vv", *nodes]
+              env = os.environ.copy()
+              env["PYTEST_STARTUP_TIMER_STAGE_FILE"] = str(stage_marker)
               try:
                   result = subprocess.run(
-                      command, text=True, stdout=subprocess.PIPE,
+                      command, env=env, text=True, stdout=subprocess.PIPE,
                       stderr=subprocess.STDOUT, timeout=120,
                   )
                   lines = (result.stdout or "").splitlines()
