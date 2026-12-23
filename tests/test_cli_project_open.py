@@ -651,8 +651,18 @@ class WindowTests(unittest.TestCase):
         wanted = fixture_project(path)
         before = snapshot(path)
         w = self.win()
-        if os.environ.get("PYTEST_SKIP_STARTUP_PAINT") == "1":
+        paint_suppression = os.environ.get("PYTEST_SKIP_STARTUP_PAINT", "")
+        if paint_suppression in ("1", "all"):
             w.setUpdatesEnabled(False)
+        else:
+            paint_targets = {
+                "timeline": (w.timeline, w.timeline_track_header),
+                "clip-bin": (w.clip_bin,),
+                "preview": (w.video_container,),
+                "titlebar": (w.titlebar,),
+            }
+            for widget in paint_targets.get(paint_suppression, ()):
+                widget.setUpdatesEnabled(False)
         if os.environ.get("PYTEST_SKIP_STARTUP_WINDOW_SHOW") != "1":
             w.show()
         with patch.object(w, "_open_project_path", wraps=w._open_project_path) as spy:
