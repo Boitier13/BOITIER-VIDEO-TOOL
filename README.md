@@ -28,6 +28,12 @@ Release with checksums and the Windows updater's `latest.json` manifest.
 
 ---
 
+## What's new in v2.6.2
+
+- **Clearer export controls:** export settings have room for their full labels, with progress and ETA separated from the controls and actions.
+- **Blue, high-contrast theme:** the application accent now matches the crop-preview blue, with darker light-theme text and legible white progress labels.
+- **Reliable update progress:** 100% is reported only after the downloaded package is verified, atomically installed in the update cache, and marked ready.
+
 ## What's new in v2.6.1
 
 - **Brand and icon refresh:** the exact product name is now used throughout the app, settings, CLI, documentation, and installers.
@@ -426,13 +432,13 @@ Both Linux scripts download ffmpeg automatically.
 ### Linux - AppImage + .deb
 
 ```bash
-VERSION=2.6.1 bash scripts/build-release.sh
+VERSION=2.6.2 bash scripts/build-release.sh
 # Output in release/:
-#   Boitier-Video-Tool-2.6.1-x86_64.AppImage
-#   boitier-video-tool_2.6.1_amd64.deb
+#   Boitier-Video-Tool-2.6.2-x86_64.AppImage
+#   boitier-video-tool_2.6.2_amd64.deb
 ```
 
-`SKIP_DEB=1 VERSION=2.6.1 bash scripts/build-release.sh` builds just the
+`SKIP_DEB=1 VERSION=2.6.2 bash scripts/build-release.sh` builds just the
 AppImage.
 
 ### Windows - Setup.exe + Portable.exe (native)
@@ -441,10 +447,10 @@ Requires [Inno Setup 6](https://jrsoftware.org/isdl.php) (pre-installed on
 GitHub Actions' `windows-latest`).
 
 ```powershell
-.\build.ps1 -Version 2.6.1
+.\build.ps1 -Version 2.6.2
 # Output in release\:
-#   boitier-video-tool-2.6.1-Setup.exe
-#   boitier-video-tool-2.6.1-Portable.exe
+#   boitier-video-tool-2.6.2-Setup.exe
+#   boitier-video-tool-2.6.2-Portable.exe
 ```
 
 ### Windows - Setup.exe + Portable.exe (from Linux, via Wine)
@@ -455,15 +461,15 @@ provisions Python 3.12 for Windows, PySide6, Pillow, PyInstaller, and Inno
 Setup 6; subsequent runs reuse those tools.
 
 ```bash
-VERSION=2.6.1 bash scripts/build-windows-wine.sh
+VERSION=2.6.2 bash scripts/build-windows-wine.sh
 # Output in release/:
-#   boitier-video-tool-2.6.1-Setup.exe
-#   boitier-video-tool-2.6.1-Portable.exe
+#   boitier-video-tool-2.6.2-Setup.exe
+#   boitier-video-tool-2.6.2-Portable.exe
 ```
 
 ### Automated release via GitHub Actions
 
-Push a tag matching `vX.Y.Z` (for example, `v2.6.1`) to run
+Push a tag matching `vX.Y.Z` (for example, `v2.6.2`) to run
 `.github/workflows/release.yml`. The tag must match `pyproject.toml` and
 `cove_video_editor.__version__`, and be greater than the latest published
 release. CI reuses the unit/export smoke tests, builds both platforms, then

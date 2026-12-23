@@ -13,12 +13,12 @@
 
 .EXAMPLE
     .\build.ps1
-    .\build.ps1 -Version 2.6.1
+    .\build.ps1 -Version 2.6.2
 #>
 
 [CmdletBinding()]
 param(
-    [string]$Version = "2.6.1"
+    [string]$Version = "2.6.2"
 )
 
 $ErrorActionPreference = 'Stop'

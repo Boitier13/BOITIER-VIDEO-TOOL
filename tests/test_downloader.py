@@ -759,6 +759,25 @@ def test_details_config_once_without_empty_lines(monkeypatch, tmp_path, offline)
         dialog.close()
 
 
+def test_download_progress_label_switches_to_high_contrast_on_the_filled_chunk():
+    dialog = d.DownloadVideoDialog()
+    try:
+        bar = dialog.progress_bar
+        assert bar.objectName() == "DownloadProgressBar"
+        assert bar.property("progressLabelOnChunk") is False
+
+        bar.setValue(64)
+        assert bar.property("progressLabelOnChunk") is False
+        bar.setValue(65)
+        assert bar.property("progressLabelOnChunk") is True
+        bar.setValue(100)
+        assert bar.property("progressLabelOnChunk") is True
+        bar.setValue(0)
+        assert bar.property("progressLabelOnChunk") is False
+    finally:
+        dialog.close()
+
+
 def test_cancel_timer_keeps_deadline_during_worker_wait(tmp_path, fake_timers):
     worker = d.DownloadWorker("url", "Best", tmp_path)
     proc = worker._proc = FakeProc(stubborn=True)

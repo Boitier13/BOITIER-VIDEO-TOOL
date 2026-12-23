@@ -70,7 +70,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QProgressBar,
-    QProgressDialog,
     QPushButton,
     QScrollBar,
     QSizeGrip,
@@ -95,6 +94,7 @@ from . import updater
 from .system_open import open_local as _open_local
 from .titlebar import TitleBar, FramelessResizer
 from .settings_page import SettingsPage
+from .update_dialog import UpdateDownloadDialog
 from .clip import (
     DEFAULT_IMAGE_DURATION,
     IMAGE_ASSET_DURATION_CAP,
@@ -1287,7 +1287,7 @@ class MainWindow(QMainWindow):
         self._update_check_automatic = False
         self._update_download_thread: QThread | None = None
         self._update_download_worker = None
-        self._update_progress_dialog: QProgressDialog | None = None
+        self._update_progress_dialog: UpdateDownloadDialog | None = None
         self._update_timer: QTimer | None = None
         self._preview_fullscreen_dialog: QDialog | None = None
         self._preview_fullscreen_crop_overlay_visible = False
@@ -2429,26 +2429,38 @@ class MainWindow(QMainWindow):
         self.timeline.pixelsPerSecondChanged.connect(self._sync_zoom_slider)
         self._sync_zoom_slider(self.timeline.pixels_per_second())
 
-        # --- export row
+        # --- export controls and actions
         export_bar = QFrame()
         export_bar.setObjectName("ExportBar")
-        bottom = QHBoxLayout(export_bar)
-        bottom.setContentsMargins(14, 10, 14, 10)
-        bottom.setSpacing(12)
+        export_layout = QVBoxLayout(export_bar)
+        export_layout.setContentsMargins(14, 9, 14, 9)
+        export_layout.setSpacing(8)
+
+        self.export_controls_row = QWidget(export_bar)
+        controls_row = QHBoxLayout(self.export_controls_row)
+        controls_row.setContentsMargins(0, 0, 0, 0)
+        controls_row.setSpacing(12)
+        export_layout.addWidget(self.export_controls_row)
+
         self.export_type_combo = QComboBox()
         self.export_type_combo.addItem("Vidéo", "project")
         self.export_type_combo.addItem("Audio uniquement", "audio_only")
         self.export_type_combo.setCurrentIndex(0)
+        self.export_type_combo.setMinimumWidth(160)
+        self.export_type_combo.setAccessibleName("Type d’exportation")
         self.export_type_combo.currentIndexChanged.connect(self._on_export_type_changed)
 
         self.format_combo = QComboBox()
         self.format_combo.setMinimumWidth(220)
+        self.format_combo.setAccessibleName("Format d’exportation")
         self._populate_format_combo(False)
 
         # Resolution presets. Dimensions live in the item data (never parsed
         # back out of the label); "Auto" carries None so the exporter keeps
         # its first-real-clip behavior.
         self.resolution_combo = QComboBox()
+        self.resolution_combo.setMinimumWidth(220)
+        self.resolution_combo.setAccessibleName("Résolution de sortie")
         for _label, _size in RESOLUTION_PRESETS:
             self.resolution_combo.addItem(_label, _size)
         self.resolution_combo.setCurrentIndex(0)
@@ -2457,62 +2469,105 @@ class MainWindow(QMainWindow):
         # the background probe marks whatever this machine cannot actually
         # initialize as unavailable a moment later.
         self.encoder_combo = self._build_encoder_combo()
+        self.encoder_combo.setAccessibleName("Encodeur vidéo")
         # Which hardware encoder is usable depends on the chosen format.
         self.format_combo.currentTextChanged.connect(self._on_format_changed)
 
-        export_lbl = QLabel("EXPORTER")
-        export_lbl.setObjectName("ExportLabel")
-        as_lbl = QLabel("EN")
-        as_lbl.setObjectName("ExportLabel")
-        bottom.addWidget(export_lbl)
-        bottom.addWidget(self.export_type_combo, stretch=0)
-        bottom.addWidget(as_lbl)
-        bottom.addWidget(self.format_combo, stretch=0)
-        res_lbl = QLabel("Résolution")
-        res_lbl.setObjectName("ExportLabel")
-        bottom.addWidget(res_lbl)
-        bottom.addWidget(self.resolution_combo, stretch=0)
-        self.encoder_lbl = QLabel("Encodeur")
-        self.encoder_lbl.setObjectName("ExportLabel")
-        bottom.addWidget(self.encoder_lbl)
-        bottom.addWidget(self.encoder_combo, stretch=0)
+        def add_export_field(label_text: str, control: QWidget, stretch: int) -> QLabel:
+            field = QWidget(self.export_controls_row)
+            field.setObjectName("ExportField")
+            field_layout = QVBoxLayout(field)
+            field_layout.setContentsMargins(0, 0, 0, 0)
+            field_layout.setSpacing(4)
+            label = QLabel(label_text, field)
+            label.setObjectName("ExportLabel")
+            label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            control.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            field_layout.addWidget(label)
+            field_layout.addWidget(control)
+            controls_row.addWidget(field, stretch)
+            return label
 
-        self.progress = QProgressBar()
+        add_export_field("Type d’export", self.export_type_combo, 1)
+        add_export_field("Format", self.format_combo, 2)
+        add_export_field("Résolution", self.resolution_combo, 2)
+        self.encoder_lbl = add_export_field("Encodeur", self.encoder_combo, 2)
+
+        # These fields contain their current labels in full at their minimum
+        # sizes. Their tooltips are a fallback for platform-specific metrics.
+        # The encoder keeps its richer availability tooltip from the probe.
+        for combo in (self.export_type_combo, self.format_combo, self.resolution_combo):
+            combo.setToolTip(combo.currentText())
+            combo.currentTextChanged.connect(combo.setToolTip)
+
+        self._last_progress = 0
+        self._last_eta: float | None = None
+
+        # Progress and action controls have their own row so neither the
+        # encoder choice nor the remaining-time text can collide with them.
+        self.export_actions_row = QWidget(export_bar)
+        actions_row = QHBoxLayout(self.export_actions_row)
+        actions_row.setContentsMargins(0, 0, 0, 0)
+        actions_row.setSpacing(8)
+        export_layout.addWidget(self.export_actions_row)
+
+        self.export_progress_row = QWidget(self.export_actions_row)
+        self.export_progress_row.setObjectName("ExportProgressRow")
+        self.export_progress_row.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        progress_row = QHBoxLayout(self.export_progress_row)
+        progress_row.setContentsMargins(0, 0, 0, 0)
+        progress_row.setSpacing(10)
+        self.progress = QProgressBar(self.export_progress_row)
+        self.progress.setObjectName("ExportProgress")
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.progress.setTextVisible(True)
         self.progress.setFormat("%p%")
-        self._last_progress = 0
-        self._last_eta: float | None = None
-        bottom.addWidget(self.progress, stretch=1)
+        self.progress.setMinimumSize(150, 22)
+        self.progress.setAccessibleName("Progression de l’exportation")
+        self.progress.setProperty("progressLabelOnChunk", False)
+        progress_row.addWidget(self.progress, stretch=1)
+        self.export_eta = QLabel("Calcul du temps restant…", self.export_progress_row)
+        self.export_eta.setObjectName("ExportEta")
+        self.export_eta.setMinimumWidth(142)
+        self.export_eta.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.export_eta.setAccessibleName("Temps restant pour l’exportation")
+        progress_row.addWidget(self.export_eta, 0)
+        self.export_progress_row.hide()
+        actions_row.addWidget(self.export_progress_row, 2)
+        actions_row.addStretch(1)
 
-        # Success-only affordance. Hidden until an export completes, so it
-        # costs the (already dense) export row nothing the rest of the time.
+        # Success-only affordance. Hidden until an export completes.
         self.show_folder_btn = QPushButton("Afficher dans le dossier")
         self.show_folder_btn.setObjectName("FlatButton")
-        self.show_folder_btn.setFixedHeight(28)
+        self.show_folder_btn.setMinimumWidth(166)
+        self.show_folder_btn.setFixedHeight(34)
+        self.show_folder_btn.setToolTip("Ouvrir le dossier de la dernière exportation")
         self.show_folder_btn.setVisible(False)
         self.show_folder_btn.clicked.connect(self._on_show_in_folder)
-        bottom.addWidget(self.show_folder_btn)
+        actions_row.addWidget(self.show_folder_btn)
 
         self.cancel_btn = QPushButton("Annuler")
+        self.cancel_btn.setMinimumWidth(82)
+        self.cancel_btn.setFixedHeight(34)
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._on_cancel_clicked)
-        bottom.addWidget(self.cancel_btn)
+        actions_row.addWidget(self.cancel_btn)
 
         self.details_btn = QPushButton("Détails ▸")
         self.details_btn.setObjectName("FlatButton")
+        self.details_btn.setMinimumWidth(76)
         self.details_btn.setCheckable(True)
         self.details_btn.setChecked(False)
-        self.details_btn.setFixedHeight(28)
+        self.details_btn.setFixedHeight(34)
         self.details_btn.clicked.connect(self._on_details_toggled)
-        bottom.addWidget(self.details_btn)
+        actions_row.addWidget(self.details_btn)
 
         self.export_btn = QPushButton("Exporter")
         self.export_btn.setObjectName("PrimaryButton")
-        self.export_btn.setMinimumHeight(34)
+        self.export_btn.setMinimumSize(100, 34)
         self.export_btn.clicked.connect(self._on_export_clicked)
-        bottom.addWidget(self.export_btn)
+        actions_row.addWidget(self.export_btn)
 
         timeline_lay.addWidget(export_bar)
 
@@ -2778,15 +2833,7 @@ class MainWindow(QMainWindow):
     def _start_update_download(self, info: updater.UpdateInfo) -> None:
         if self._update_download_thread is not None:
             return
-        progress = QProgressDialog(
-            f"Téléchargement de la mise à jour {info.version}…", "Annuler", 0, 100, self,
-        )
-        progress.setWindowTitle("Téléchargement de la mise à jour")
-        progress.setWindowModality(Qt.WindowModal)
-        progress.setMinimumDuration(0)
-        progress.setAutoClose(False)
-        progress.setAutoReset(False)
-        progress.setValue(0)
+        progress = UpdateDownloadDialog(info.version, self)
         progress.show()
         thread = QThread()
         worker = updater.UpdateDownloadWorker(info)
@@ -2802,7 +2849,7 @@ class MainWindow(QMainWindow):
         # The worker's QThread is inside run(); a queued slot would not be
         # serviced until it returns. cancel() only sets a thread-safe Event,
         # so invoke it directly from the GUI thread.
-        progress.canceled.connect(worker.cancel, Qt.DirectConnection)
+        progress.cancelRequested.connect(worker.cancel, Qt.DirectConnection)
         worker.finished.connect(thread.quit, Qt.QueuedConnection)
         thread.finished.connect(worker.deleteLater)
         thread.finished.connect(thread.deleteLater)
@@ -5166,6 +5213,7 @@ class MainWindow(QMainWindow):
                 )
         finally:
             self.format_combo.blockSignals(previous_signal_state)
+        self.format_combo.setToolTip(self.format_combo.currentText())
 
     def _on_export_type_changed(self, _text: str = "") -> None:
         self._populate_format_combo(self._is_audio_only_export())
@@ -5194,7 +5242,7 @@ class MainWindow(QMainWindow):
         data so the visible label can be annotated later without breaking
         lookup or the persisted value."""
         combo = QComboBox()
-        combo.setMinimumWidth(190)
+        combo.setMinimumWidth(260)
         for label, key in zip(ff.ENCODER_OPTIONS, ff.ENCODER_PREFS):
             combo.addItem(label, key)
         idx = combo.findData(load_encoder_pref())
@@ -5389,7 +5437,10 @@ class MainWindow(QMainWindow):
         self._last_progress = 0
         self._last_eta = None
         self.progress.setValue(0)
-        self.progress.setFormat("Démarrage…")
+        self._update_export_progress_contrast(0)
+        self.progress.setFormat("%p%")
+        self.export_eta.setText("Calcul du temps restant…")
+        self.export_progress_row.show()
         self.export_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
         self.export_log.clear()
@@ -5447,6 +5498,7 @@ class MainWindow(QMainWindow):
             return
         self._last_progress = max(self._last_progress, pct)
         self.progress.setValue(self._last_progress)
+        self._update_export_progress_contrast(self._last_progress)
         self._refresh_progress_text()
 
     def _on_eta(self, seconds: float) -> None:
@@ -5455,13 +5507,30 @@ class MainWindow(QMainWindow):
         self._last_eta = seconds
         self._refresh_progress_text()
 
+    def _update_export_progress_contrast(self, value: int) -> None:
+        """Keep the percentage readable over both the track and blue fill."""
+        maximum = self.progress.maximum()
+        on_filled_chunk = maximum > 0 and value * 100 >= maximum * 65
+        if self.progress.property("progressLabelOnChunk") == on_filled_chunk:
+            return
+        self.progress.setProperty("progressLabelOnChunk", on_filled_chunk)
+        style = self.progress.style()
+        style.unpolish(self.progress)
+        style.polish(self.progress)
+        self.progress.update()
+
     def _refresh_progress_text(self) -> None:
-        if self._last_progress >= 99 or self._last_eta is None:
-            self.progress.setFormat("%p%")
+        # The bar stays intentionally short and predictable; ETA lives beside
+        # it in a dedicated label so it can never be hidden by the percentage.
+        self.progress.setFormat("%p%")
+        if self._last_progress >= 99:
+            self.export_eta.setText("Finalisation…")
+        elif self._last_eta is None:
+            self.export_eta.setText("Calcul du temps restant…")
         else:
             secs = max(0, int(round(self._last_eta)))
             m, s = divmod(secs, 60)
-            self.progress.setFormat(f"%p%  •  Temps restant {m}:{s:02d}")
+            self.export_eta.setText(f"Temps restant {m}:{s:02d}")
 
     def _on_export_done(self, out: Path) -> None:
         if self._stale_export_callback():
@@ -5487,7 +5556,9 @@ class MainWindow(QMainWindow):
         self._last_progress = 100
         self._last_eta = None
         self.progress.setValue(100)
+        self._update_export_progress_contrast(100)
         self.progress.setFormat("%p%")
+        self.export_eta.setText("Terminé")
         # Only now, with the export accepted as successful, does the output
         # become a legitimate reveal target.
         self._set_last_export_output(out)
@@ -5533,6 +5604,7 @@ class MainWindow(QMainWindow):
         short = msg.splitlines()[0][:120] if msg else "Erreur inconnue"
         self.status.showMessage(f"Échec : {short}", 8000)
         self.export_log.append(f"✗ {msg}")
+        self.export_eta.setText("Échec")
         # Auto-expand Details so the user can see what went wrong.
         if not self.details_btn.isChecked():
             self.details_btn.setChecked(True)
@@ -5555,7 +5627,7 @@ class MainWindow(QMainWindow):
         self.status.showMessage("Exportation annulée", 8000)
         self.export_log.append("Exportation annulée")
         self._last_eta = None
-        self._refresh_progress_text()
+        self.export_eta.setText("Annulé")
 
     def _reset_after_export(self) -> None:
         # Deliberately not guarded: this is the outgoing thread releasing

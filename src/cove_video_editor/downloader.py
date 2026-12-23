@@ -796,12 +796,15 @@ class DownloadVideoDialog(QDialog):
             self.advanced_btn.setChecked(True)
 
         self.progress_bar = QProgressBar()
+        self.progress_bar.setObjectName("DownloadProgressBar")
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         self.progress_bar.setTextVisible(True)
         self.progress_bar.setFormat("%p%")
-        self.progress_bar.setMinimumHeight(18)
+        self.progress_bar.setMinimumSize(150, 18)
         self.progress_bar.setAccessibleName("Progression du téléchargement")
+        self.progress_bar.setProperty("progressLabelOnChunk", False)
+        self.progress_bar.valueChanged.connect(self._update_progress_contrast)
         root.addWidget(self.progress_bar)
 
         self.status_label = QLabel("Prêt")
@@ -959,6 +962,7 @@ class DownloadVideoDialog(QDialog):
                 self._settings.setValue("downloader/" + key, value)
         self.details_edit.clear()  # The worker supplies the config note with its diagnostics.
         self.progress_bar.setRange(0, 0)  # Show activity while yt-dlp resolves formats/metadata.
+        self._update_progress_contrast(self.progress_bar.value())
         self.status_label.setText("Préparation du téléchargement…")
         self.download_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
@@ -1002,6 +1006,18 @@ class DownloadVideoDialog(QDialog):
         if self.progress_bar.maximum() == 0:
             self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(max(0, min(100, int(percent))))
+
+    def _update_progress_contrast(self, value: int) -> None:
+        """Use the theme's high-contrast ink once the label sits over the fill."""
+        maximum = self.progress_bar.maximum()
+        on_filled_chunk = maximum > 0 and value * 100 >= maximum * 65
+        if self.progress_bar.property("progressLabelOnChunk") == on_filled_chunk:
+            return
+        self.progress_bar.setProperty("progressLabelOnChunk", on_filled_chunk)
+        style = self.progress_bar.style()
+        style.unpolish(self.progress_bar)
+        style.polish(self.progress_bar)
+        self.progress_bar.update()
 
     def _cancel_download(self) -> None:
         if self._worker is not None:

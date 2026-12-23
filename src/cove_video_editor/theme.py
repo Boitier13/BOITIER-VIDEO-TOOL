@@ -82,27 +82,30 @@ _DARK_PALETTE = {
     "TEXT": "#edf2f5",
     "TEXT_2": "#bdc8d0",
     "TEXT_3": "#94a1ab",
-    "ACCENT": "#42bfb3",
-    "ACCENT_2": "#54cfc2",
-    "ACCENT_INK": "#102e30",
-    "ACCENT_WASH": "rgba(66,191,179,0.12)",
+    "ACCENT": "#5fb4ff",
+    "ACCENT_2": "#85c6ff",
+    "ACCENT_INK": "#102030",
+    "ACCENT_TEXT": "#8ac8ff",
+    "ACCENT_WASH": "rgba(95,180,255,0.14)",
+    "PROGRESS_FILL": "#185b9a",
+    "PROGRESS_TEXT_ON_FILL": "#ffffff",
     "TRACK_BG": "#202a34",
     "RULER_BG": "#27323d",
     "VIDEO_CLIP_A": "#354c58",
     "VIDEO_CLIP_B": "#304650",
-    "VIDEO_CLIP_BD": "#4e8790",
-    "AUDIO_CLIP_A": "#365550",
-    "AUDIO_CLIP_B": "#2e4946",
-    "AUDIO_CLIP_BD": "#4b8178",
-    "AUDIO_WAVE": "#65cfc3",
+    "VIDEO_CLIP_BD": "#4d86aa",
+    "AUDIO_CLIP_A": "#304c63",
+    "AUDIO_CLIP_B": "#294257",
+    "AUDIO_CLIP_BD": "#4c7fa5",
+    "AUDIO_WAVE": "#5fb4ff",
     "FIELD_BG": "#222d37",
     "BUTTON_BG": "#313d48",
     "BUTTON_PRESSED_BG": "#28333d",
     "BUTTON_DISABLED_BG": "#29343e",
-    "PRIMARY_DISABLED_BG": "#33474b",
-    "NAV_ACTIVE_BG": "#2d4748",
-    "NAV_ACTIVE_BORDER": "#3b6664",
-    "NAV_ACTIVE_HOVER_BG": "#354f50",
+    "PRIMARY_DISABLED_BG": "#34424e",
+    "NAV_ACTIVE_BG": "#2b4053",
+    "NAV_ACTIVE_BORDER": "#426b8c",
+    "NAV_ACTIVE_HOVER_BG": "#324a60",
     "TRANSPORT_BG": "#29343e",
     "TRANSPORT_CLUSTER_BG": "#222d37",
     "EXPORT_LOG_BG": "#26313b",
@@ -121,7 +124,7 @@ _DARK_PALETTE = {
     "DANGER_BORDER": "rgba(248,113,113,0.50)",
     "DANGER_BG": "rgba(248,113,113,0.12)",
     "ASSET_HOVER_BG": "#303c46",
-    "ASSET_SELECTED_BG": "#2e4a4a",
+    "ASSET_SELECTED_BG": "#2b455b",
     "TAB_BAR_BG": "#29343e",
     "TAB_SELECTED_BG": "#394650",
     "PLACEHOLDER_BG": "#222d37",
@@ -138,33 +141,36 @@ _LIGHT_PALETTE = {
     "BORDER": "#d4e0e3",
     "WINDOW_EDGE": "rgba(23, 39, 45, 0.22)",
     "BORDER_HI": "#b5c6ca",
-    "TEXT": "#18282e",
-    "TEXT_2": "#506168",
-    "TEXT_3": "#71838a",
-    "ACCENT": "#0f766e",
-    "ACCENT_2": "#0d9488",
-    "ACCENT_INK": "#ffffff",
-    "ACCENT_WASH": "rgba(15,118,110,0.08)",
+    "TEXT": "#111827",
+    "TEXT_2": "#263238",
+    "TEXT_3": "#3f4b57",
+    "ACCENT": "#5fb4ff",
+    "ACCENT_2": "#83c6ff",
+    "ACCENT_INK": "#111827",
+    "ACCENT_TEXT": "#185b9a",
+    "ACCENT_WASH": "rgba(95,180,255,0.14)",
+    "PROGRESS_FILL": "#185b9a",
+    "PROGRESS_TEXT_ON_FILL": "#ffffff",
     "DANGER": "#dc2626",
     "OK": "#15803d",
     "WARN": "#a16207",
     "TRACK_BG": "#e8eff1",
     "RULER_BG": "#eef3f4",
-    "VIDEO_CLIP_A": "#d4edf0",
-    "VIDEO_CLIP_B": "#c5e5e9",
-    "VIDEO_CLIP_BD": "#5c9ba4",
-    "AUDIO_CLIP_A": "#dcefeb",
-    "AUDIO_CLIP_B": "#cde7e2",
-    "AUDIO_CLIP_BD": "#6ea9a0",
-    "AUDIO_WAVE": "#158f86",
+    "VIDEO_CLIP_A": "#dcedf8",
+    "VIDEO_CLIP_B": "#cce4f5",
+    "VIDEO_CLIP_BD": "#5d91b8",
+    "AUDIO_CLIP_A": "#e1effb",
+    "AUDIO_CLIP_B": "#d0e5f8",
+    "AUDIO_CLIP_BD": "#6b9fc9",
+    "AUDIO_WAVE": "#185b9a",
     "FIELD_BG": "#ffffff",
     "BUTTON_BG": "#edf3f4",
     "BUTTON_PRESSED_BG": "#dce8eb",
     "BUTTON_DISABLED_BG": "#f0f3f4",
-    "PRIMARY_DISABLED_BG": "#d5e9e7",
-    "NAV_ACTIVE_BG": "#dff2ef",
-    "NAV_ACTIVE_BORDER": "#b7ddd7",
-    "NAV_ACTIVE_HOVER_BG": "#d3eae6",
+    "PRIMARY_DISABLED_BG": "#dbeaf6",
+    "NAV_ACTIVE_BG": "#e2f0fb",
+    "NAV_ACTIVE_BORDER": "#b6d6ef",
+    "NAV_ACTIVE_HOVER_BG": "#d5eafa",
     "TRANSPORT_BG": "#edf3f4",
     "TRANSPORT_CLUSTER_BG": "#ffffff",
     "EXPORT_LOG_BG": "#f0f4f5",
@@ -183,9 +189,9 @@ _LIGHT_PALETTE = {
     "DANGER_BORDER": "rgba(220,38,38,0.36)",
     "DANGER_BG": "rgba(220,38,38,0.08)",
     "ASSET_HOVER_BG": "#eff5f6",
-    "ASSET_SELECTED_BG": "#dff2ef",
+    "ASSET_SELECTED_BG": "#e2f0fb",
     "TAB_BAR_BG": "#edf3f4",
-    "TAB_SELECTED_BG": "#dcebe9",
+    "TAB_SELECTED_BG": "#deebf7",
     "PLACEHOLDER_BG": "#eef3f4",
     "PLACEHOLDER_IMAGE_DETAIL": "#dbe4e6",
     "IMAGE_ACCENT": "#6d28d9",
@@ -206,6 +212,7 @@ _COLOR_ALIASES = {
     "C_TEXT_3": "TEXT_3",
     "C_ACCENT": "ACCENT",
     "C_ACCENT_2": "ACCENT_2",
+    "C_ACCENT_TEXT": "ACCENT_TEXT",
     "C_WARN": "WARN",
     "C_DANGER": "DANGER",
     "C_OK": "OK",
@@ -324,6 +331,61 @@ QWidget#SettingsPage, QWidget#SettingsMain {{
 QMainWindow {{
     border: 1px solid {WINDOW_EDGE};
 }}
+QDialog#UpdateDownloadDialog {{
+    background: transparent;
+    border: none;
+}}
+QFrame#UpdateProgressPanel {{
+    background: {PANEL};
+    border: 1px solid {BORDER_HI};
+    border-radius: 14px;
+}}
+QLabel#UpdateProgressTitle {{
+    background: transparent;
+    color: {TEXT};
+    font-size: 16px;
+    font-weight: 700;
+}}
+QLabel#UpdateProgressDescription {{
+    background: transparent;
+    color: {TEXT_2};
+    font-size: 12px;
+}}
+QLabel#UpdateProgressStatus {{
+    background: transparent;
+    color: {TEXT_3};
+    font-size: 11px;
+}}
+QToolButton#UpdateDialogCloseButton {{
+    background: transparent;
+    color: {TEXT_3};
+    border: 1px solid transparent;
+    border-radius: 7px;
+    font-size: 20px;
+    font-weight: 500;
+}}
+QToolButton#UpdateDialogCloseButton:hover {{
+    background: {PANEL_HI};
+    color: {TEXT};
+    border-color: {BORDER};
+}}
+QPushButton#UpdateCancelButton {{
+    background: {BUTTON_BG};
+    color: {TEXT};
+    border: 1px solid {BORDER_HI};
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-weight: 600;
+}}
+QPushButton#UpdateCancelButton:hover {{
+    background: {PANEL_HI};
+    border-color: {ACCENT_2};
+}}
+QPushButton#UpdateCancelButton:disabled {{
+    color: {TEXT_3};
+    background: {BUTTON_DISABLED_BG};
+    border-color: {BORDER};
+}}
 #CovePanel {{
     background: {PANEL};
     border: 1px solid {BORDER};
@@ -380,7 +442,7 @@ QToolButton#SettingsNavButton:hover {{
 }}
 QToolButton#SettingsNavButton:checked {{
     background: {NAV_ACTIVE_BG};
-    color: {ACCENT};
+    color: {ACCENT_TEXT};
     border-color: {NAV_ACTIVE_BORDER};
     font-weight: 600;
 }}
@@ -483,13 +545,13 @@ QToolButton#ThemeOption:hover {{
 }}
 QToolButton#ThemeOption:checked {{
     background: {PANEL};
-    color: {ACCENT};
+    color: {ACCENT_TEXT};
     border-color: {BORDER_HI};
     font-weight: 700;
 }}
 QToolButton#VolumeButton:checked {{
     background: {TOOL_CHECKED_BG};
-    color: {ACCENT};
+    color: {ACCENT_TEXT};
 }}
 
 QFrame#PreviewStage {{
@@ -542,7 +604,7 @@ QWidget#TimelineZoomGutter {{
 }}
 QPushButton#AddMediaButton {{
     background: {ACCENT_WASH};
-    color: {ACCENT};
+    color: {ACCENT_TEXT};
     border: 1px solid {ACCENT};
     border-radius: 6px;
     padding: 6px 10px;
@@ -696,7 +758,7 @@ QPushButton#FlatButton:hover {{
     border-radius: 4px;
 }}
 QPushButton#FlatButton:checked {{
-    color: {ACCENT};
+    color: {ACCENT_TEXT};
 }}
 
 QFrame#ExportLogPanel {{
@@ -744,7 +806,7 @@ QToolButton#SettingsBtn {{
 }}
 QToolButton#SettingsBtn:hover {{
     background: {PANEL_HI};
-    color: {ACCENT};
+    color: {ACCENT_TEXT};
     border-color: {BORDER};
 }}
 
@@ -929,6 +991,30 @@ QProgressBar::chunk {{
     border-radius: 3px;
     margin: 1px;
 }}
+QProgressBar#DownloadProgressBar::chunk,
+QProgressBar#UpdateDownloadProgress::chunk,
+QProgressBar#ExportProgress::chunk {{
+    background: {PROGRESS_FILL};
+}}
+QProgressBar#DownloadProgressBar,
+QProgressBar#UpdateDownloadProgress,
+QProgressBar#ExportProgress {{
+    color: {TEXT_2};
+    text-align: right;
+}}
+QProgressBar#DownloadProgressBar[progressLabelOnChunk="true"],
+QProgressBar#UpdateDownloadProgress[progressLabelOnChunk="true"],
+QProgressBar#ExportProgress[progressLabelOnChunk="true"] {{
+    color: {PROGRESS_TEXT_ON_FILL};
+    text-align: center;
+}}
+QLabel#ExportEta {{
+    background: transparent;
+    color: {TEXT_2};
+    font-family: "{mono}";
+    font-size: 10px;
+    min-width: 142px;
+}}
 
 /* ── Menus ───────────────────────────────────────────────────────── */
 QMenu {{
@@ -1061,7 +1147,7 @@ def apply_palette(app: QApplication) -> None:
     p.setColor(QPalette.Button,          QColor(BUTTON_BG))
     p.setColor(QPalette.ButtonText,      QColor(TEXT))
     p.setColor(QPalette.BrightText,      QColor(DANGER))
-    p.setColor(QPalette.Link,            QColor(ACCENT))
+    p.setColor(QPalette.Link,            QColor(ACCENT_TEXT))
     p.setColor(QPalette.Highlight,       QColor(ACCENT))
     p.setColor(QPalette.HighlightedText, QColor(ACCENT_INK))
     p.setColor(QPalette.PlaceholderText, QColor(TEXT_3))

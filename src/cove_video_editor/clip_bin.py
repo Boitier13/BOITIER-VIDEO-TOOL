@@ -208,7 +208,9 @@ class AssetList(QListWidget):
         if self.count() == 0:
             # Large icon + text; matches the VideoPad pattern.
             cx, cy = vp.width() // 2, vp.height() // 2
-            icon_color = theme.C_BORDER_HI if not self._drop_highlight else theme.C_ACCENT
+            icon_color = (
+                theme.C_BORDER_HI if not self._drop_highlight else theme.C_ACCENT_TEXT
+            )
             pen = QPen(icon_color, 3)
             p.setPen(pen)
             p.setBrush(Qt.NoBrush)
@@ -231,7 +233,9 @@ class AssetList(QListWidget):
             p.setBrush(QBrush(icon_color))
             p.drawPolygon(head)
 
-            p.setPen(theme.C_TEXT_2 if not self._drop_highlight else theme.C_ACCENT)
+            p.setPen(
+                theme.C_TEXT_2 if not self._drop_highlight else theme.C_ACCENT_TEXT,
+            )
             f = p.font(); f.setPointSize(10); p.setFont(f)
             text_rect = QRect(0, cy + box_h // 2 - 10, vp.width(), 40)
             p.drawText(text_rect, Qt.AlignHCenter | Qt.AlignTop, self.EMPTY_HINT[0])
@@ -499,13 +503,13 @@ def _make_placeholder_pixmap(kind: str, *, active: bool = False) -> QPixmap:
     p.drawRect(0, 0, 119, 67)
     p.setPen(Qt.NoPen)
     if kind == "video":
-        icon_color = theme.C_ACCENT
+        icon_color = theme.C_ACCENT_TEXT
     elif kind == "audio":
         icon_color = theme.C_WARN
     elif kind == "image":
         icon_color = QColor(theme.IMAGE_ACCENT)
     else:  # sub
-        icon_color = theme.C_OK if active else theme.C_TEXT_3
+        icon_color = theme.C_ACCENT_TEXT if active else theme.C_TEXT_3
     p.setBrush(icon_color)
     if kind == "video":
         # Play triangle, centered.

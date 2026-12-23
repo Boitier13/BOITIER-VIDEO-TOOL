@@ -214,13 +214,23 @@ def test_download_stream_verifies_hash_and_reports_progress(tmp_path):
     assert info is not None
     percents: list[int] = []
 
+    def record_progress(percent: int) -> None:
+        percents.append(percent)
+        if percent == 100:
+            assert (tmp_path / name).is_file()
+            assert not list(tmp_path.glob("*.part"))
+
     result = updater.download_update_asset(
-        info, tmp_path, opener=_opener_for({url: payload}), progress_callback=percents.append,
+        info, tmp_path, opener=_opener_for({url: payload}),
+        progress_callback=record_progress,
     )
 
     assert result == tmp_path / name
     assert result.read_bytes() == payload
-    assert percents[-1] == 100
+    assert percents[-2:] == [99, 100]
+    assert 100 not in percents[:-1], (
+        "100% is emitted only after integrity verification and atomic rename"
+    )
     assert not list(tmp_path.glob("*.part"))
 
 
@@ -229,12 +239,53 @@ def test_download_rejects_bad_sha_and_removes_partial_file(tmp_path):
     info = updater.find_latest_update(__version__, "installed", opener=_opener_for(responses))
     assert info is not None
     bad = updater.UpdateInfo(**{**info.__dict__, "sha256": "0" * 64})
+    percents: list[int] = []
 
     with pytest.raises(updater.UpdateError, match="integrity"):
-        updater.download_update_asset(bad, tmp_path, opener=_opener_for({url: payload}))
+        updater.download_update_asset(
+            bad, tmp_path, opener=_opener_for({url: payload}),
+            progress_callback=percents.append,
+        )
 
+    assert 100 not in percents
     assert not list(tmp_path.glob("*.part"))
     assert not (tmp_path / info.asset_name).exists()
+
+
+def test_update_worker_emits_100_only_after_the_ready_state(tmp_path, monkeypatch):
+    package = tmp_path / "update.exe"
+    download_url = (
+        "https://github.com/Boitier13/BOITIER-VIDEO-TOOL/releases/download/"
+        "v2.7.0/boitier-video-tool-2.7.0-Portable.exe"
+    )
+    info = updater.UpdateInfo(
+        "2.7.0", "v2.7.0", "portable", "boitier-video-tool-2.7.0-Portable.exe",
+        1, "a" * 64, download_url,
+    )
+    events: list[tuple[str, object]] = []
+
+    def fake_download(_info, _data_dir, *, cancelled, progress_callback):
+        progress_callback(98)
+        progress_callback(99)
+        progress_callback(100)
+        return package
+
+    def record_log(event, **_fields):
+        events.append(("log", event))
+
+    monkeypatch.setattr(updater, "download_update_asset", fake_download)
+    monkeypatch.setattr(updater, "write_update_log", record_log)
+    worker = updater.UpdateDownloadWorker(info, data_dir=tmp_path)
+    worker.progress.connect(lambda value: events.append(("progress", value)))
+    worker.downloaded.connect(lambda path: events.append(("downloaded", path)))
+    worker.finished.connect(lambda: events.append(("finished", None)))
+
+    worker.run()
+
+    assert events.index(("log", "ready")) < events.index(("progress", 100))
+    assert events.index(("progress", 100)) < events.index(("downloaded", str(package)))
+    assert [value for kind, value in events if kind == "progress"] == [98, 99, 100]
+    assert events[-1] == ("finished", None)
 
 
 def test_download_can_be_cancelled_without_leaving_partial_files(tmp_path):

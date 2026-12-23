@@ -41,10 +41,15 @@ def test_light_and_dark_palettes_restyle_the_application(qt_app):
         assert qt_app.font().family() == theme.resolve_fonts()[0]
         light_qss = qt_app.styleSheet()
         assert "#f7f9fa" in light_qss
-        assert "#18282e" in light_qss
-        assert theme.C_AUDIO_WAVE.name() == "#158f86"
+        assert "#111827" in light_qss
+        assert theme.TEXT_2 == "#263238"
+        assert theme.TEXT_3 == "#3f4b57"
+        assert theme.C_AUDIO_WAVE.name() == "#185b9a"
+        assert theme.ACCENT == theme.CROP_ACCENT == "#5fb4ff"
+        assert theme.ACCENT_INK == "#111827"
+        assert theme.PROGRESS_FILL == "#185b9a"
+        assert theme.PROGRESS_TEXT_ON_FILL == "#ffffff"
         assert theme.IMAGE_ACCENT == "#6d28d9"
-        assert theme.CROP_ACCENT == "#5fb4ff"
         assert theme.CROP_MATTE == "#000000"
         assert theme.PREVIEW_BG == "#161e25"
         assert theme.PREVIEW_BG != "#000000"
@@ -58,7 +63,8 @@ def test_light_and_dark_palettes_restyle_the_application(qt_app):
         assert "#edf2f5" in dark_qss
         assert theme.C_BG.name() == "#202a34"
         assert theme.C_BG.name() != "#000000"
-        assert theme.C_AUDIO_WAVE.name() == "#65cfc3"
+        assert theme.C_AUDIO_WAVE.name() == "#5fb4ff"
+        assert theme.ACCENT == theme.CROP_ACCENT == "#5fb4ff"
         assert theme.IMAGE_ACCENT == "#c5a2ff"
     finally:
         theme.apply_theme(qt_app, original_mode)
