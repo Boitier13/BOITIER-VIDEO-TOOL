@@ -15,3 +15,6 @@ def pytest_runtest_logstart(nodeid: str, location: tuple[str, int, str]) -> None
     marker = os.environ.get("PYTEST_LAST_TEST_FILE")
     if marker:
         Path(marker).write_text(nodeid, encoding="utf-8")
+    stage_file = os.environ.get("PYTEST_STARTUP_TIMER_STAGE_FILE")
+    if stage_file:
+        Path(stage_file).write_text(f"pytest-logstart: {nodeid}", encoding="utf-8")

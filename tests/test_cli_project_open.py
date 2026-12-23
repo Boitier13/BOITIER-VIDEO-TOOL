@@ -40,6 +40,12 @@ WORKERS = ("_start_encoder_probe", "_kick_off_thumbs", "_kick_off_waveform",
            "_kick_off_added_waveform")
 
 
+def mark_startup_timer_stage(name):
+    stage_file = os.environ.get("PYTEST_STARTUP_TIMER_STAGE_FILE")
+    if stage_file:
+        Path(stage_file).write_text(name, encoding="utf-8")
+
+
 @pytest.fixture(scope="module", autouse=True)
 def qt_app():
     app = QApplication.instance() or QApplication([])
@@ -581,16 +587,20 @@ def test_real_startup_failure_modal_once_empty_unchanged(tmp_path, failure):
 
 class WindowTests(unittest.TestCase):
     def setUp(self):
+        mark_startup_timer_stage("setUp-entered")
         self.temp = tempfile.TemporaryDirectory()
         self.tmp = Path(self.temp.name)
         self.addCleanup(self.temp.cleanup)
+        mark_startup_timer_stage("setUp-temp-created")
         for name in WORKERS:
             p = patch.object(MainWindow, name, lambda *a: None)
             p.start()
             self.addCleanup(p.stop)
+        mark_startup_timer_stage("setUp-workers-patched")
         p = patch.object(app_mod, "_show_warning", return_value=None)
         self.warned = p.start()
         self.addCleanup(p.stop)
+        mark_startup_timer_stage("setUp-finished")
 
     def win(self):
         w = MainWindow()
@@ -650,24 +660,18 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(snapshot(path), before)
 
     def test_destroyed_window_cancels_timer(self):
-        stage_file = os.environ.get("PYTEST_STARTUP_TIMER_STAGE_FILE")
-
-        def mark_stage(name):
-            if stage_file:
-                Path(stage_file).write_text(name, encoding="utf-8")
-
-        mark_stage("before-window-create")
+        mark_startup_timer_stage("test-body-entered")
         w = self.win()
-        mark_stage("window-created")
+        mark_startup_timer_stage("window-created")
         with patch.object(MainWindow, "_open_project_path") as spy:
             w.open_startup_project(self.tmp / "x.coveproj")
-            mark_stage("timer-started")
+            mark_startup_timer_stage("timer-started")
             shiboken6.delete(w)
-            mark_stage("window-deleted")
+            mark_startup_timer_stage("window-deleted")
             QApplication.processEvents()
-            mark_stage("events-processed")
+            mark_startup_timer_stage("events-processed")
             spy.assert_not_called()
-            mark_stage("test-body-finished")
+            mark_startup_timer_stage("test-body-finished")
 
     def test_startup_timer_owned_single_shot_and_deleted_after_firing(self):
         w = self.win()
