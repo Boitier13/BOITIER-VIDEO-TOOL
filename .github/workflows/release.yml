@@ -105,7 +105,16 @@ jobs:
       - name: Run Linux build script
         run: |
           chmod +x scripts/build-release.sh
-          bash scripts/build-release.sh
+          set +e
+          bash scripts/build-release.sh 2>&1 | tee "$RUNNER_TEMP/linux-build.log"
+          build_status=${PIPESTATUS[0]}
+          set -e
+          if [ "$build_status" -ne 0 ]; then
+            detail="$(tail -n 20 "$RUNNER_TEMP/linux-build.log" | tr '\r\n' '  ' | cut -c1-4000)"
+            detail="${detail//'%'/'%25'}"
+            echo "::error title=Linux package build failed::$detail"
+            exit "$build_status"
+          fi
 
       - name: Upload AppImage
         uses: actions/upload-artifact@v7
