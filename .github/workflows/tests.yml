@@ -69,20 +69,18 @@ jobs:
         env:
           PYTHONPATH: src
           QT_QPA_PLATFORM: offscreen
+          PYTEST_LAST_TEST_FILE: /tmp/boitier-pytest-last-test
         run: |
+          rm -f /tmp/boitier-pytest-last-test
           set +e
-          python -X faulthandler -m pytest -vv --junitxml=pytest-results.xml 2>&1 | tee pytest-output.log
-          result=${PIPESTATUS[0]}
+          python -X faulthandler -m pytest -vv --junitxml=pytest-results.xml
+          result=$?
           if [ "$result" -ne 0 ]; then
-            PYTEST_EXIT_CODE="$result" python - <<'PY'
-          import os
+            python - <<'PY'
           from xml.etree import ElementTree
           from pathlib import Path
 
           report = Path("pytest-results.xml")
-          output = Path("pytest-output.log")
-          output_lines = output.read_text(encoding="utf-8", errors="replace").splitlines() if output.exists() else []
-          tail = output_lines[-30:]
           failures = []
           if report.exists():
               try:
@@ -110,20 +108,23 @@ jobs:
               if len(failures) > 40:
                   print(f"::error title=pytest failures::{len(failures) - 40} more omitted")
           else:
-              context = " | ".join(line.encode("unicode_escape").decode("ascii") for line in tail)
-              if not context:
-                  context = "pytest produced no output before failing"
-              context = context.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:6000]
-              print(f"::error title=pytest failure::pytest exited {os.environ.get('PYTEST_EXIT_CODE', 'non-zero')}; output tail: {context}")
-              summary = os.environ.get("GITHUB_STEP_SUMMARY")
-              if summary:
-                  with open(summary, "a", encoding="utf-8") as stream:
-                      stream.write("### Pytest failure context\n\n```text\n")
-                      stream.write("\n".join(tail))
-                      stream.write("\n```\n")
+              print("::error title=pytest failure::pytest failed without a JUnit failure report")
           PY
           fi
           exit "$result"
+
+      - name: Report last pytest case after failure
+        if: failure() && matrix.python-version == '3.12'
+        run: |
+          if [ -f /tmp/boitier-pytest-last-test ]; then
+            last_test=$(cat /tmp/boitier-pytest-last-test)
+            last_test=${last_test//'%'/'%25'}
+            last_test=${last_test//$'\\r'/'%0D'}
+            last_test=${last_test//$'\\n'/'%0A'}
+            echo "::error title=last pytest case::$last_test"
+          else
+            echo "::error title=last pytest case::No test case started before the failure"
+          fi
 
       - name: Smoke-test every supported export format
         if: matrix.python-version == '3.12'
