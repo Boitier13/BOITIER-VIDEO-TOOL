@@ -651,6 +651,8 @@ class WindowTests(unittest.TestCase):
         wanted = fixture_project(path)
         before = snapshot(path)
         w = self.win()
+        if os.environ.get("PYTEST_SKIP_STARTUP_PAINT") == "1":
+            w.setUpdatesEnabled(False)
         if os.environ.get("PYTEST_SKIP_STARTUP_WINDOW_SHOW") != "1":
             w.show()
         with patch.object(w, "_open_project_path", wraps=w._open_project_path) as spy:
