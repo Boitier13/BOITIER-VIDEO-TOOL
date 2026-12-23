@@ -178,6 +178,34 @@ jobs:
                   "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
                   destroyed,
               ), {"PYTEST_SKIP_STARTUP_PAINT": "icons"}),
+              ("deferred with rewind icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:rewind"}),
+              ("deferred with play icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:play"}),
+              ("deferred with end icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:end"}),
+              ("deferred with volume icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:volume"}),
+              ("deferred with fullscreen icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:fullscreen"}),
+              ("deferred with minus icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:minus"}),
+              ("deferred with plus icon paint disabled then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              ), {"PYTEST_SKIP_STARTUP_PAINT": "icon:plus"}),
           )
           marker = Path("/tmp/boitier-pytest-repro-last-test")
           stage_marker = Path("/tmp/boitier-startup-timer-stage")

@@ -655,17 +655,29 @@ class WindowTests(unittest.TestCase):
         if paint_suppression in ("1", "all"):
             w.setUpdatesEnabled(False)
         else:
+            icon_widgets = tuple(
+                child for child in w.findChildren(QWidget)
+                if type(child).__name__ == "_IconRenderer"
+            )
             paint_targets = {
                 "timeline": (w.timeline, w.timeline_track_header),
                 "clip-bin": (w.clip_bin,),
                 "preview": (w.video_container,),
                 "titlebar": (w.titlebar,),
-                "icons": tuple(
-                    child for child in w.findChildren(QWidget)
-                    if type(child).__name__ == "_IconRenderer"
-                ),
+                "icons": icon_widgets,
             }
-            for widget in paint_targets.get(paint_suppression, ()):
+            if paint_suppression.startswith("icon:"):
+                icon_kind = paint_suppression.split(":", 1)[1]
+                targets = tuple(
+                    widget for widget in icon_widgets
+                    if widget._which == icon_kind
+                )
+                self.assertEqual(len(targets), 1, f"expected one {icon_kind} icon renderer")
+            else:
+                targets = paint_targets.get(paint_suppression, ())
+                if paint_suppression == "icons":
+                    self.assertTrue(targets, "expected custom icon renderers")
+            for widget in targets:
                 widget.setUpdatesEnabled(False)
         if os.environ.get("PYTEST_SKIP_STARTUP_WINDOW_SHOW") != "1":
             w.show()
