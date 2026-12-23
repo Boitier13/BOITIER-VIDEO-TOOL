@@ -571,8 +571,9 @@ derived from elapsed time vs. completion percentage with an EMA smoother.
 
 - Boitier Video Tool is an independent derivative of Cove Video Editor, distributed under the retained **MIT** license in `LICENSE`; the original copyright notice remains intact.
 - The bundled `ffmpeg` / `ffprobe` binaries are the **gyan.dev
-  release-essentials** (Windows) and **johnvansickle.com static** (Linux)
-  builds, both **GPLv3**. Boitier Video Tool shells out to these binaries
+  release-essentials** (Windows) and a pinned **FFmpeg-Builds/FFmpeg-Builds** GPL
+  build (Linux; see `packaging/ffmpeg-pins.json`), both **GPLv3**. Boitier Video Tool
+  shells out to these binaries
   rather than linking, so the app's MIT licensing stands. If you redistribute
   release artifacts, comply with the ffmpeg GPL terms - most commonly by
   keeping `FFMPEG-LICENSE.txt` alongside the binary and pointing recipients
