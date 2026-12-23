@@ -1312,7 +1312,6 @@ class MainWindow(QMainWindow):
         # a failed or cancelled dialog can never repoint it at a file that
         # does not hold this session.
         self._current_project_path: Path | None = None
-        self._startup_project_timer: QTimer | None = None
         self._startup_project_path: Path | None = None
 
         # Undo / redo stacks — each entry is a full state snapshot. A new
@@ -1784,22 +1783,20 @@ class MainWindow(QMainWindow):
         """
         timer = QTimer(self)
         timer.setSingleShot(True)
-        self._startup_project_timer = timer
         self._startup_project_path = path
         timer.timeout.connect(self._finish_startup_project_open)
         timer.start(0)
 
     def _finish_startup_project_open(self) -> None:
         """Open the queued startup project and retire its one-shot timer."""
-        timer = self._startup_project_timer
         path = self._startup_project_path
-        self._startup_project_timer = None
         self._startup_project_path = None
         try:
             if path is not None:
                 self._open_project_path(path)
         finally:
-            if timer is not None:
+            timer = self.sender()
+            if isinstance(timer, QTimer):
                 timer.deleteLater()
 
     def _refresh_window_title(self) -> None:
