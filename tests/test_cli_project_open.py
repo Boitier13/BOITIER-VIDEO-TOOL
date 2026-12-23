@@ -586,6 +586,11 @@ def test_real_startup_failure_modal_once_empty_unchanged(tmp_path, failure):
 
 
 class WindowTests(unittest.TestCase):
+    def __init__(self, methodName="runTest"):
+        mark_startup_timer_stage("testcase-constructor-entered")
+        super().__init__(methodName)
+        mark_startup_timer_stage(f"testcase-constructor-finished: {methodName}")
+
     def setUp(self):
         mark_startup_timer_stage("setUp-entered")
         self.temp = tempfile.TemporaryDirectory()
