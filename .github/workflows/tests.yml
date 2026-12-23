@@ -126,6 +126,35 @@ jobs:
             echo "::error title=last pytest case::No test case started before the failure"
           fi
 
+      - name: Re-run crashed Qt test alone for context
+        if: failure() && matrix.python-version == '3.12'
+        env:
+          PYTHONPATH: src
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python - <<'PY'
+          import subprocess
+          import sys
+
+          command = [
+              sys.executable, "-X", "faulthandler", "-m", "pytest", "-vv",
+              "tests/test_cli_project_open.py::WindowTests::test_destroyed_window_cancels_timer",
+          ]
+          try:
+              result = subprocess.run(
+                  command, text=True, stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT, timeout=120,
+              )
+              lines = (result.stdout or "").splitlines()
+              status = f"exit {result.returncode}"
+          except subprocess.TimeoutExpired as exc:
+              raw = exc.stdout or b""
+              lines = raw.decode("utf-8", errors="replace").splitlines() if isinstance(raw, bytes) else raw.splitlines()
+              status = "timed out after 120 seconds"
+          tail = " | ".join(line.encode("unicode_escape").decode("ascii") for line in lines[-20:])
+          print(f"::notice title=isolated Qt test::{status}; {tail or 'no captured output'}")
+          PY
+
       - name: Smoke-test every supported export format
         if: matrix.python-version == '3.12'
         env:
