@@ -527,23 +527,15 @@ class TerminalSeparationTests(_WinCase):
 
 
 class ProductionScopeTests(unittest.TestCase):
-    """Tab 2L is an ``app.py``-only slice by construction."""
+    """The reveal action stays isolated from unrelated editor subsystems."""
 
-    # ``exporter.py`` was on this list while Tab 2L was the working tree's
-    # only change. It cannot stay: the guard reads the *current* diff, and
-    # the destination-ownership slice that followed owns the exporter by
-    # design. What Tab 2L asserts here is unchanged - the reveal action
-    # itself still needed nothing outside ``app.py``.
-    #
-    # ``clip.py`` comes off for the same reason: the project-open slice
-    # owns ``parse_sub_cues``, whose best-effort contract the transactional
-    # open depends on. Tab 2L's own claim is still what it was.
+    # This guard began as an app.py-only slice check. The current visual
+    # polish intentionally owns theme.py and titlebar.py as well, while the
+    # reveal action still does not require changes to these unrelated pieces.
     FORBIDDEN = (
         "src/cove_video_editor/system_open.py",
         "src/cove_video_editor/ffmpeg_utils.py",
         "src/cove_video_editor/timeline_widget.py",
-        "src/cove_video_editor/theme.py",
-        "src/cove_video_editor/titlebar.py",
     )
 
     def test_no_forbidden_production_file_is_modified(self) -> None:

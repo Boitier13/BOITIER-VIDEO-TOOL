@@ -395,7 +395,11 @@ def download_update_asset(
                         raise UpdateError("download exceeds expected size")
                     digest.update(chunk)
                     output.write(chunk)
-                    percent = min(100, int(received * 100 / info.asset_size))
+                    # Reserve 99% for post-transfer verification and 100%
+                    # for the verified, atomically installed file below.
+                    # Reporting 100 on a network chunk made the UI appear
+                    # complete while flush/fsync/hash/rename still ran.
+                    percent = min(98, int(received * 100 / info.asset_size))
                     if percent != reported and progress_callback:
                         reported = percent
                         progress_callback(percent)
@@ -403,6 +407,10 @@ def download_update_asset(
                 os.fsync(output.fileno())
         if received != info.asset_size or digest.hexdigest() != info.sha256:
             raise UpdateError("download integrity check failed")
+        if progress_callback:
+            # At this point the network response has closed, fsync completed,
+            # and the size/hash passed; 99% is reserved for atomic installation.
+            progress_callback(99)
         os.replace(part, destination)
         if progress_callback and reported < 100:
             progress_callback(100)
@@ -945,8 +953,9 @@ class UpdateDownloadWorker(QObject):
                     continue
                 if outcome == "progress":
                     percent = int(value)
-                    self.progress.emit(percent)
-                    if percent == 100 or percent - last_logged >= 5:
+                    if percent < 100:
+                        self.progress.emit(percent)
+                    if percent < 100 and (percent >= 99 or percent - last_logged >= 5):
                         last_logged = percent
                         write_update_log(
                             "downloading", version=info.version, mode=info.mode,
@@ -964,9 +973,17 @@ class UpdateDownloadWorker(QObject):
                     )
                     self.failed.emit()
                 else:
+                    # The file worker has returned only after verification,
+                    # fsync and atomic replacement. Keep 100% until this
+                    # result is consumed and the ready state is recorded.
+                    write_update_log(
+                        "downloading", version=info.version, mode=info.mode,
+                        percent=100, data_dir=data_dir,
+                    )
                     write_update_log(
                         "ready", version=info.version, mode=info.mode, data_dir=data_dir,
                     )
+                    self.progress.emit(100)
                     self.downloaded.emit(str(value))
                 return
         except Exception:

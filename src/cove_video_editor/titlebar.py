@@ -133,7 +133,7 @@ class TitleBar(QWidget):
         lay.setSpacing(0)
 
         left = QWidget(self)
-        left.setFixedWidth(236)
+        left.setFixedWidth(264)
         left_lay = QHBoxLayout(left)
         left_lay.setContentsMargins(4, 0, 0, 0)
         left_lay.setSpacing(8)
@@ -171,15 +171,17 @@ class TitleBar(QWidget):
         lay.addStretch(1)
 
         right = QWidget(self)
-        right.setFixedWidth(236)
+        right.setFixedWidth(264)
         right_lay = QHBoxLayout(right)
         right_lay.setContentsMargins(0, 0, 0, 0)
-        right_lay.setSpacing(4)
+        right_lay.setSpacing(3)
         right_lay.addStretch(1)
 
         self.theme_switch = QWidget(right)
         self.theme_switch.setObjectName("ThemeSwitch")
-        self.theme_switch.setFixedSize(104, 28)
+        # Keep the full French labels visible at the title-bar's compact font
+        # size; the previous 104 px segment clipped "Sombre" on Windows.
+        self.theme_switch.setFixedSize(136, 28)
         theme_lay = QHBoxLayout(self.theme_switch)
         theme_lay.setContentsMargins(2, 2, 2, 2)
         theme_lay.setSpacing(2)
