@@ -209,6 +209,7 @@ jobs:
           )
           marker = Path("/tmp/boitier-pytest-repro-last-test")
           stage_marker = Path("/tmp/boitier-startup-timer-stage")
+          summaries = []
           for label, nodes, extra_env in cases:
               marker.unlink(missing_ok=True)
               stage_marker.unlink(missing_ok=True)
@@ -238,7 +239,12 @@ jobs:
                   ))
               ]
               error_detail = " | ".join(line.encode("unicode_escape").decode("ascii") for line in errors[-20:])
-              print(f"::notice title=Qt crash pair::{label}: {status}; last test {last_test}; stage {stage}; {error_detail or tail or 'no captured output'}")
+              detail = error_detail or (tail if status != "exit 0" else "")
+              summaries.append(
+                  f"{label}: {status}; last test {last_test}; stage {stage}"
+                  + (f"; {detail}" if detail else "")
+              )
+          print("::notice title=Qt crash matrix::" + " || ".join(summaries))
           PY
 
       - name: Smoke-test every supported export format
