@@ -139,27 +139,35 @@ jobs:
           import sys
           from pathlib import Path
 
-          command = [
-              sys.executable, "-X", "faulthandler", "-m", "pytest", "-vv",
-              "tests/test_cli_project_open.py::WindowTests::test_default_title",
-              "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
-              "tests/test_cli_project_open.py::WindowTests::test_destroyed_window_cancels_timer",
-          ]
-          try:
-              result = subprocess.run(
-                  command, text=True, stdout=subprocess.PIPE,
-                  stderr=subprocess.STDOUT, timeout=180,
-              )
-              lines = (result.stdout or "").splitlines()
-              status = f"exit {result.returncode}"
-          except subprocess.TimeoutExpired as exc:
-              raw = exc.stdout or b""
-              lines = raw.decode("utf-8", errors="replace").splitlines() if isinstance(raw, bytes) else raw.splitlines()
-              status = "timed out after 180 seconds"
+          destroyed = "tests/test_cli_project_open.py::WindowTests::test_destroyed_window_cancels_timer"
+          cases = (
+              ("default then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_default_title",
+                  destroyed,
+              )),
+              ("deferred then destroyed", (
+                  "tests/test_cli_project_open.py::WindowTests::test_deferred_once_exact_path_reuses_loader_read_only",
+                  destroyed,
+              )),
+          )
           marker = Path("/tmp/boitier-pytest-repro-last-test")
-          last_test = marker.read_text(encoding="utf-8") if marker.exists() else "no test started"
-          tail = " | ".join(line.encode("unicode_escape").decode("ascii") for line in lines[-20:])
-          print(f"::notice title=Qt crash prefix::{status}; last test {last_test}; {tail or 'no captured output'}")
+          for label, nodes in cases:
+              marker.unlink(missing_ok=True)
+              command = [sys.executable, "-X", "faulthandler", "-m", "pytest", "-vv", *nodes]
+              try:
+                  result = subprocess.run(
+                      command, text=True, stdout=subprocess.PIPE,
+                      stderr=subprocess.STDOUT, timeout=120,
+                  )
+                  lines = (result.stdout or "").splitlines()
+                  status = f"exit {result.returncode}"
+              except subprocess.TimeoutExpired as exc:
+                  raw = exc.stdout or b""
+                  lines = raw.decode("utf-8", errors="replace").splitlines() if isinstance(raw, bytes) else raw.splitlines()
+                  status = "timed out after 120 seconds"
+              last_test = marker.read_text(encoding="utf-8") if marker.exists() else "no test started"
+              tail = " | ".join(line.encode("unicode_escape").decode("ascii") for line in lines[-12:])
+              print(f"::notice title=Qt crash pair::{label}: {status}; last test {last_test}; {tail or 'no captured output'}")
           PY
 
       - name: Smoke-test every supported export format
