@@ -3053,7 +3053,7 @@ class StructuralTests(_TempTree):
     def test_o_no_new_dependencies(self) -> None:
         src = Path(project_io.__file__).read_text(encoding="utf-8")
         allowed = {"__future__", "json", "math", "re", "dataclasses",
-                   "pathlib", "PySide6.QtCore", ".clip"}
+                   "pathlib", "PySide6.QtCore", ".branding", ".clip"}
         found = {
             line.split()[1]
             for line in src.splitlines()
