@@ -87,6 +87,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__
+from .branding import APP_DISPLAY_NAME
 from . import ffmpeg_utils as ff
 from . import project_io
 from . import theme
@@ -1229,7 +1230,7 @@ class VideoView(QGraphicsView):
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle(f"BOITIER VIDEO TOOL v{__version__}")
+        self.setWindowTitle(f"{APP_DISPLAY_NAME} v{__version__}")
         # Frameless with our own chrome — matches the cove-nexus /
         # cove-video-downloader window style.
         self.setWindowFlag(Qt.FramelessWindowHint, True)
@@ -1796,11 +1797,11 @@ class MainWindow(QMainWindow):
         path = self._current_project_path
         self.titlebar.title_lbl.setTextFormat(Qt.PlainText)
         if path is None:
-            self.setWindowTitle(f"BOITIER VIDEO TOOL v{__version__}")
-            self.titlebar.title_lbl.setText("BOITIER VIDEO TOOL")
+            self.setWindowTitle(f"{APP_DISPLAY_NAME} v{__version__}")
+            self.titlebar.title_lbl.setText(APP_DISPLAY_NAME)
             self.titlebar.title_lbl.setToolTip("")
         else:
-            title = f"{path.name} — BOITIER VIDEO TOOL"
+            title = f"{path.name} — {APP_DISPLAY_NAME}"
             self.setWindowTitle(title)
             self.titlebar.title_lbl.setText(title)
             full_path = str(path)
@@ -2007,7 +2008,7 @@ class MainWindow(QMainWindow):
         root_vert.setSpacing(0)
 
         # --- custom titlebar (frameless chrome)
-        self.titlebar = TitleBar(self, title="BOITIER VIDEO TOOL", version=__version__)
+        self.titlebar = TitleBar(self, title=APP_DISPLAY_NAME, version=__version__)
         self.titlebar.minimizeRequested.connect(self.showMinimized)
         self.titlebar.maxRestoreRequested.connect(self._toggle_maximize)
         self.titlebar.closeRequested.connect(self.close)
@@ -2592,7 +2593,7 @@ class MainWindow(QMainWindow):
 
     def _show_settings_page(self) -> None:
         self.content_stack.setCurrentWidget(self.settings_page)
-        self.status.showMessage("Paramètres de BOITIER VIDEO TOOL.", 5000)
+        self.status.showMessage(f"Paramètres de {APP_DISPLAY_NAME}.", 5000)
 
     def _show_editor_page(self) -> None:
         self.content_stack.setCurrentWidget(self.editor_page)
@@ -2723,7 +2724,7 @@ class MainWindow(QMainWindow):
         thread.start()
 
     def _on_updates_current(self) -> None:
-        self.status.showMessage(f"BOITIER VIDEO TOOL v{__version__} est à jour.", 8000)
+        self.status.showMessage(f"{APP_DISPLAY_NAME} v{__version__} est à jour.", 8000)
         if not self._update_check_automatic:
             _show_information(
                 self, "Aucune mise à jour", "Vous utilisez déjà la dernière version."
@@ -2756,7 +2757,7 @@ class MainWindow(QMainWindow):
         box.setIcon(QMessageBox.Information)
         box.setWindowTitle("Mise à jour disponible")
         box.setText(
-            f"La version {info.version} de BOITIER VIDEO TOOL est disponible.\n\n"
+            f"La version {info.version} de {APP_DISPLAY_NAME} est disponible.\n\n"
             "Voulez-vous la télécharger en arrière-plan ?"
         )
         download_button = box.addButton("Télécharger", QMessageBox.AcceptRole)

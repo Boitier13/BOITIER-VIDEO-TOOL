@@ -570,7 +570,7 @@ function Show-UpdateError([string]$Message) {
     try {
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.MessageBox]::Show(
-            $Message, 'Mise à jour BOITIER VIDEO TOOL',
+            $Message, 'Mise à jour Boitier Video Tool',
             [System.Windows.Forms.MessageBoxButtons]::OK,
             [System.Windows.Forms.MessageBoxIcon]::Warning
         ) | Out-Null

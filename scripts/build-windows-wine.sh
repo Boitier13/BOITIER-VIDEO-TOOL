@@ -17,7 +17,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="${VERSION:-2.6.0}"
+VERSION="${VERSION:-2.6.1}"
 APP="boitier-video-tool"
 RELEASE_DIR="$ROOT/release"
 mkdir -p "$RELEASE_DIR"

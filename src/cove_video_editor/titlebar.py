@@ -1,7 +1,7 @@
 """Custom title bar for the frameless main window.
 
-Matches the cove-nexus / cove-video-downloader look: brand badge (BOITIER video-camera mark)
-on the left, centered title + version pill, min/max/close buttons on the right.
+Matches the cove-nexus / cove-video-downloader look: Boitier Video Tool brand
+badge on the left, centered title + version pill, min/max/close buttons on the right.
 Double-clicking the title toggles maximize; dragging moves the window via
 `QWindow.startSystemMove()` so the WM handles the actual drag.
 
@@ -31,11 +31,12 @@ _ASSETS = Path(__file__).resolve().parent / "assets"
 _ICON_PATH = _ASSETS / "boitier_icon.png"
 
 
-# ── Brand badge — scaled BOITIER mark inside a rounded square ──────────────
+# ── Brand badge — scaled product mark inside a rounded square ────────────
 class _BrandBadge(QLabel):
-    """Square tile with the BOITIER icon centered inside. The source PNG is
-    512x512 — we render to a high-DPR pixmap so the icon stays crisp on
-    HiDPI and standard displays alike."""
+    """Square tile with the product icon centered inside.
+
+    A high-DPR pixmap keeps the icon crisp on standard and HiDPI displays.
+    """
 
     def __init__(self, size: int = 26) -> None:
         super().__init__()

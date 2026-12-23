@@ -232,7 +232,7 @@ jobs:
           chmod +x "$appimage"
           run_checked "AppImage --help" "$appimage" --help
           appimage_help="$COMMAND_OUTPUT"
-          if ! grep -Fq 'BOITIER VIDEO TOOL' <<< "$appimage_help"; then
+          if ! grep -Fq 'Boitier Video Tool' <<< "$appimage_help"; then
             report_failure "AppImage help marker missing" "$appimage_help"
             exit 1
           fi
@@ -240,7 +240,7 @@ jobs:
           run_checked "Verify installed .deb" dpkg -s boitier-video-tool
           run_checked "Installed executable --help" boitier-video-tool --help
           deb_help="$COMMAND_OUTPUT"
-          if ! grep -Fq 'BOITIER VIDEO TOOL' <<< "$deb_help"; then
+          if ! grep -Fq 'Boitier Video Tool' <<< "$deb_help"; then
             report_failure "Installed executable help marker missing" "$deb_help"
             exit 1
           fi
