@@ -135,6 +135,7 @@ jobs:
         run: |
           rm -f /tmp/boitier-pytest-repro-last-test
           python - <<'PY'
+          import os
           import subprocess
           import sys
           from pathlib import Path
