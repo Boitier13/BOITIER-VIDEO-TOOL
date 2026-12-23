@@ -47,12 +47,66 @@ python3 -m venv "$BUILD_ENV"
 # ----------------------------------------------------------------------
 # 1. Download ffmpeg + ffprobe static build and yt-dlp
 # ----------------------------------------------------------------------
-echo "==> Fetching ffmpeg static build"
+echo "==> Fetching pinned ffmpeg static build"
 FF_TMP="$ROOT/build/ff"
 mkdir -p "$FF_TMP"
-curl -fL --retry 3 --silent --show-error \
-    -o "$FF_TMP/ffmpeg.tar.xz" \
-    "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz"
+FFMPEG_PINS="$ROOT/packaging/ffmpeg-pins.json"
+# BEGIN ffmpeg pin
+fetch_ffmpeg() {
+    local dest="$1" fields repository tag asset expected actual tmp
+    fields=$(python3 -I -c '
+import json, re, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as stream:
+        pin = json.load(stream)
+    if type(pin["schema"]) is not int or pin["schema"] != 1:
+        raise ValueError("schema must be 1")
+    repository, tag = pin["repository"], pin["tag"]
+    asset, digest = pin["asset"], pin["sha256"]
+    if not isinstance(repository, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+        raise ValueError("invalid repository")
+    if not isinstance(tag, str) or not re.fullmatch(r"autobuild-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}", tag):
+        raise ValueError("invalid tag")
+    if not isinstance(asset, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", asset):
+        raise ValueError("invalid asset name")
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("invalid sha256")
+    print(repository, tag, asset, digest, sep="\t")
+except Exception as exc:
+    print("ffmpeg pin manifest invalid or unavailable: " + str(exc), file=sys.stderr)
+    sys.exit(1)
+' "$FFMPEG_PINS") || { rm -f -- "$dest" || return 1; return 1; }
+    IFS=$'\t' read -r repository tag asset expected <<< "$fields" || return 1
+    rm -f -- "$dest" || return 1
+    tmp=$(mktemp "${dest}.tmp.XXXXXX") || { echo "ffmpeg temporary file could not be created" >&2 || return 1; return 1; }
+    if ! curl --fail --location --retry 3 --max-time 600 --silent --show-error \
+        -o "$tmp" "https://github.com/$repository/releases/download/$tag/$asset"; then
+        actual=$(sha256sum < "$tmp") || actual="unavailable"
+        rm -f -- "$tmp" || return 1
+        echo "ffmpeg download failed: expected $expected actual ${actual%% *}" >&2 || return 1
+        return 1
+    fi
+    actual=$(sha256sum < "$tmp") || {
+        rm -f -- "$tmp" || return 1
+        echo "ffmpeg checksum failed: expected $expected actual unavailable" >&2 || return 1
+        return 1
+    }
+    actual=${actual%% *}
+    if [ "$actual" != "$expected" ]; then
+        rm -f -- "$tmp" || return 1
+        echo "ffmpeg checksum mismatch: expected $expected actual $actual" >&2 || return 1
+        return 1
+    fi
+    if ! tar -tJf "$tmp" >/dev/null 2>&1; then
+        rm -f -- "$tmp" || return 1
+        echo "ffmpeg archive validation failed: expected a valid xz tar archive for $tag/$asset" >&2 || return 1
+        return 1
+    fi
+    mv -f -- "$tmp" "$dest" || { rm -f -- "$tmp" || return 1; return 1; }
+    echo "ffmpeg $tag $asset sha256 $actual verified" || return 1
+}
+# END ffmpeg pin
+fetch_ffmpeg "$FF_TMP/ffmpeg.tar.xz" || exit 1
 (cd "$FF_TMP" && tar -xf ffmpeg.tar.xz)
 FFMPEG_BIN="$(find "$FF_TMP" -type f -name ffmpeg | head -1)"
 FFPROBE_BIN="$(find "$FF_TMP" -type f -name ffprobe | head -1)"
