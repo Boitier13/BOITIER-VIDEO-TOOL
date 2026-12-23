@@ -615,6 +615,11 @@ class WindowTests(unittest.TestCase):
         for aid in list(w._added_players):
             w._destroy_added_player(aid)
         w.close()
+        # Process deferred child-timer deletion while the owning window is
+        # still alive; otherwise the next test's QApplication.processEvents()
+        # can deliver an old DeferredDelete after the parent was force-deleted.
+        for timer in list(w.findChildren(QTimer)):
+            QCoreApplication.sendPostedEvents(timer, QEvent.DeferredDelete)
         shiboken6.delete(w)
 
     def assert_title(self, w, path):
