@@ -74,32 +74,22 @@ jobs:
           python -X faulthandler -m pytest -vv --junitxml=pytest-results.xml 2>&1 | tee pytest-output.log
           result=${PIPESTATUS[0]}
           if [ "$result" -ne 0 ]; then
-            python - <<'PY'
+            PYTEST_EXIT_CODE="$result" python - <<'PY'
           import os
-          from pathlib import Path
-
-          output = Path("pytest-output.log")
-          lines = output.read_text(encoding="utf-8", errors="replace").splitlines() if output.exists() else []
-          tail = lines[-30:]
-          detail = " | ".join(tail) or "pytest produced no output before failing"
-          detail = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:6000]
-          print(f"::error title=pytest crash context::{detail}")
-          summary = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary:
-              with open(summary, "a", encoding="utf-8") as stream:
-                  stream.write("### Pytest failure context\n\n```text\n")
-                  stream.write("\n".join(tail))
-                  stream.write("\n```\n")
-          PY
-            python - <<'PY'
           from xml.etree import ElementTree
           from pathlib import Path
 
           report = Path("pytest-results.xml")
+          output = Path("pytest-output.log")
+          output_lines = output.read_text(encoding="utf-8", errors="replace").splitlines() if output.exists() else []
+          tail = output_lines[-30:]
           failures = []
           if report.exists():
-              root = ElementTree.parse(report).getroot()
-              for case in root.iter("testcase"):
+              try:
+                  root = ElementTree.parse(report).getroot()
+              except ElementTree.ParseError:
+                  root = None
+              for case in root.iter("testcase") if root is not None else ():
                   failure = case.find("failure")
                   if failure is None:
                       failure = case.find("error")
@@ -120,7 +110,17 @@ jobs:
               if len(failures) > 40:
                   print(f"::error title=pytest failures::{len(failures) - 40} more omitted")
           else:
-              print("::error title=pytest failure::pytest failed without a JUnit failure report")
+              context = " | ".join(line.encode("unicode_escape").decode("ascii") for line in tail)
+              if not context:
+                  context = "pytest produced no output before failing"
+              context = context.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:6000]
+              print(f"::error title=pytest failure::pytest exited {os.environ.get('PYTEST_EXIT_CODE', 'non-zero')}; output tail: {context}")
+              summary = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary:
+                  with open(summary, "a", encoding="utf-8") as stream:
+                      stream.write("### Pytest failure context\n\n```text\n")
+                      stream.write("\n".join(tail))
+                      stream.write("\n```\n")
           PY
           fi
           exit "$result"
